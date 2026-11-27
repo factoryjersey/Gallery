@@ -2,7 +2,7 @@ import express, { type Express } from "express";
 import fs from "fs";
 import path from "path";
 import { type Server } from "http";
-import { registerSeoRoutes } from "./seoSsr";
+import { registerSeoRoutes, registerNotFoundHandler } from "./seoSsr";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -17,7 +17,6 @@ export function log(message: string, source = "express") {
 
 export async function setupVite(app: Express, server: Server) {
   const { createServer: createViteServer, createLogger } = await import("vite");
-  const { nanoid } = await import("nanoid");
   // Hide the path from esbuild's static analysis so it doesn't inline
   // vite.config.ts (which statically imports "vite") into the prod bundle.
   const viteConfigPath = "../vite.config";
@@ -46,38 +45,15 @@ export async function setupVite(app: Express, server: Server) {
   });
 
   app.use(vite.middlewares);
-  // SEO SSR — intercepts a few routes (/, /article/:slug) so crawlers
-  // that don't run JS (ChatGPT, ClaudeBot, Bingbot, etc.) get real
-  // per-URL meta tags + JSON-LD instead of the generic shell. Sits
-  // AFTER vite.middlewares so its asset/HMR requests still take
-  // precedence, and BEFORE the generic catch-all so matched routes
-  // reach our handlers first. Falls through via next() for drafts
-  // or missing articles.
+  // SEO SSR — intercepts every routed SPA page so crawlers that don't
+  // run JS (ChatGPT, ClaudeBot, Bingbot, etc.) get real per-URL meta +
+  // JSON-LD + body content. Sits AFTER vite.middlewares so asset/HMR
+  // requests still take precedence. Falls through via next() for drafts
+  // or missing records.
   registerSeoRoutes(app, { mode: "dev", vite });
-  app.use("*", async (req, res, next) => {
-    const url = req.originalUrl;
-
-    try {
-      const clientTemplate = path.resolve(
-        import.meta.dirname,
-        "..",
-        "client",
-        "index.html",
-      );
-
-      // always reload the index.html file from disk incase it changes
-      let template = await fs.promises.readFile(clientTemplate, "utf-8");
-      template = template.replace(
-        `src="/src/main.tsx"`,
-        `src="/src/main.tsx?v=${nanoid()}"`,
-      );
-      const page = await vite.transformIndexHtml(url, template);
-      res.status(200).set({ "Content-Type": "text/html" }).end(page);
-    } catch (e) {
-      vite.ssrFixStacktrace(e as Error);
-      next(e);
-    }
-  });
+  // Any remaining GET is a genuine not-found — serve a real 404 with
+  // body content instead of the SPA shell (soft-404 anti-pattern).
+  registerNotFoundHandler(app, { mode: "dev", vite });
 }
 
 export function serveStatic(app: Express) {
@@ -98,8 +74,9 @@ export function serveStatic(app: Express) {
 
   app.use(express.static(distPath));
 
-  // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
-  });
+  // Any GET that reaches here is for a path that neither SEO SSR nor
+  // express.static could satisfy — a genuine 404 as far as the SPA's
+  // route table is concerned. Serve a real 404 with body content
+  // instead of 200 + SPA shell (soft-404 anti-pattern).
+  registerNotFoundHandler(app, { mode: "prod" });
 }
