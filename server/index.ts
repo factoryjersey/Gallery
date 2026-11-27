@@ -7,6 +7,14 @@ import http from "http";
 
 const app = express();
 
+// Railway terminates HTTPS at the edge proxy and forwards HTTP to the
+// app with X-Forwarded-Proto: https. trust proxy = 1 tells Express
+// to honour that header so req.protocol returns 'https' and req.ip
+// returns the client IP rather than the proxy's. Without this the
+// sitemap / llms.txt / seoSsr all end up advertising http://gallery.je
+// as the canonical origin, which crawlers downrank vs the https form.
+app.set("trust proxy", 1);
+
 declare module 'http' {
   interface IncomingMessage {
     rawBody: unknown
