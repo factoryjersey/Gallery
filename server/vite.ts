@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 import fs from "fs";
 import path from "path";
 import { type Server } from "http";
+import { registerSeoRoutes } from "./seoSsr";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -45,6 +46,14 @@ export async function setupVite(app: Express, server: Server) {
   });
 
   app.use(vite.middlewares);
+  // SEO SSR — intercepts a few routes (/, /article/:slug) so crawlers
+  // that don't run JS (ChatGPT, ClaudeBot, Bingbot, etc.) get real
+  // per-URL meta tags + JSON-LD instead of the generic shell. Sits
+  // AFTER vite.middlewares so its asset/HMR requests still take
+  // precedence, and BEFORE the generic catch-all so matched routes
+  // reach our handlers first. Falls through via next() for drafts
+  // or missing articles.
+  registerSeoRoutes(app, { mode: "dev", vite });
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
 
@@ -81,6 +90,11 @@ export function serveStatic(app: Express) {
   }
 
   app.use(express.static(distPath));
+
+  // SEO SSR — see setupVite above for rationale. In prod we skip the
+  // Vite transform step (there's no dev server) and serve the built
+  // index.html directly, with SEO tags injected.
+  registerSeoRoutes(app, { mode: "prod" });
 
   // fall through to index.html if the file doesn't exist
   app.use("*", (_req, res) => {
