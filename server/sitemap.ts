@@ -3,15 +3,27 @@
 
 import { db } from "./db";
 import { sql } from "drizzle-orm";
-import { articles, categories, issues } from "@shared/schema";
-import { eq, and, desc, ne } from "drizzle-orm";
+import { articles, categories, issues, authors, contributors } from "@shared/schema";
+import { eq, and, desc, ne, isNotNull } from "drizzle-orm";
+
+export type SitemapArticle = {
+  slug: string;
+  title: string;
+  updatedAt: string;
+  /** Featured image URL + any gallery images — fed into
+   *  <image:image> entries so Google Images can index them. Absolute
+   *  URLs (typically on R2) pass through as-is. */
+  images: string[];
+};
 
 export type SitemapData = {
   base: string;
   staticPages: { path: string; label: string }[];
   categories: { slug: string; name: string }[];
-  articles: { slug: string; title: string; updatedAt: string }[];
+  articles: SitemapArticle[];
   issues: { number: number; displayLabel: string | null; publishedAt: string | null }[];
+  authors: { slug: string }[];
+  contributors: { slug: string }[];
 };
 
 const STATIC_PAGES = [
@@ -27,12 +39,17 @@ const STATIC_PAGES = [
 ];
 
 export async function getSitemapData(origin: string): Promise<SitemapData> {
-  const [articleRows, categoryRows, issueRows] = await Promise.all([
+  const [articleRows, categoryRows, issueRows, authorRows, contributorRows] = await Promise.all([
     db
       .select({
         slug: articles.slug,
         title: articles.title,
         updatedAt: articles.updatedAt,
+        featuredImage: articles.featuredImage,
+        // galleryImages is JSON; cast to text through drizzle so we
+        // can parse it ourselves below (saves having drizzle infer
+        // the shape just to re-serialise).
+        galleryImages: articles.galleryImages,
       })
       .from(articles)
       // Include every content type that has its own article page —
@@ -57,22 +74,50 @@ export async function getSitemapData(origin: string): Promise<SitemapData> {
       .from(issues)
       .where(sql`${issues.publishedAt} <= now()`)
       .orderBy(desc(issues.number)),
+    // Authors who have a slug and at least one published article —
+    // using the JOIN would be more expensive and the slug check is
+    // enough to exclude unused placeholder rows from the sitemap.
+    db
+      .select({ slug: authors.slug })
+      .from(authors)
+      .where(isNotNull(authors.slug))
+      .orderBy(authors.slug),
+    db
+      .select({ slug: contributors.slug })
+      .from(contributors)
+      .where(isNotNull(contributors.slug))
+      .orderBy(contributors.slug),
   ]);
 
   return {
     base: origin.replace(/\/$/, ""),
     staticPages: STATIC_PAGES,
     categories: categoryRows,
-    articles: articleRows.map((a) => ({
-      slug: a.slug,
-      title: a.title,
-      updatedAt: (a.updatedAt as Date).toISOString(),
-    })),
+    articles: articleRows.map((a) => {
+      const gallery = Array.isArray(a.galleryImages)
+        ? (a.galleryImages as Array<{ url?: string }>)
+          .map((g) => g?.url)
+          .filter((u): u is string => typeof u === "string" && u.length > 0)
+        : [];
+      // Featured image + gallery images, de-duped. First-of-list goes
+      // to Google first; keep featured at the head.
+      const images: string[] = [];
+      if (a.featuredImage) images.push(a.featuredImage);
+      for (const g of gallery) if (!images.includes(g)) images.push(g);
+      return {
+        slug: a.slug,
+        title: a.title,
+        updatedAt: (a.updatedAt as Date).toISOString(),
+        images,
+      };
+    }),
     issues: issueRows.map((i) => ({
       number: i.number,
       displayLabel: i.displayLabel,
       publishedAt: i.publishedAt ? (i.publishedAt as Date).toISOString() : null,
     })),
+    authors: authorRows.map((a) => ({ slug: a.slug as string })),
+    contributors: contributorRows.map((c) => ({ slug: c.slug as string })),
   };
 }
 
@@ -87,6 +132,9 @@ function escapeXml(s: string): string {
 
 export function renderSitemapXml(data: SitemapData): string {
   const now = new Date().toISOString();
+
+  // Plain URL entry (no images). Used for statics, categories,
+  // author / contributor profile pages, and issue deep links.
   const url = (loc: string, lastmod?: string, changefreq?: string, priority?: string) => {
     const parts = [`<loc>${escapeXml(data.base + loc)}</loc>`];
     if (lastmod) parts.push(`<lastmod>${lastmod.slice(0, 10)}</lastmod>`);
@@ -95,9 +143,35 @@ export function renderSitemapXml(data: SitemapData): string {
     return `  <url>${parts.join("")}</url>`;
   };
 
+  // Article URL entry with embedded <image:image> children. Google
+  // Images uses these to discover + rank images independent of the
+  // page crawl. Absolute image URLs pass through; we don't resolve
+  // relative paths because every Gallery image is hosted on R2 and
+  // already absolute.
+  const articleUrl = (a: SitemapArticle) => {
+    const parts = [
+      `<loc>${escapeXml(data.base + "/article/" + a.slug)}</loc>`,
+      `<lastmod>${a.updatedAt.slice(0, 10)}</lastmod>`,
+      `<changefreq>monthly</changefreq>`,
+      `<priority>0.8</priority>`,
+    ];
+    // Cap at 1000 images per URL (Google's limit). In practice no
+    // Gallery article has more than ~60, so this is just defensive.
+    for (const img of a.images.slice(0, 1000)) {
+      parts.push(`<image:image><image:loc>${escapeXml(img)}</image:loc></image:image>`);
+    }
+    return `  <url>${parts.join("")}</url>`;
+  };
+
   const lines: string[] = [];
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
-  lines.push('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+  // image: namespace is required for the <image:image> children below;
+  // Google ignores the extension when a sitemap lacks it so declaring
+  // doesn't hurt even when an entry omits the children.
+  lines.push(
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"' +
+    ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+  );
 
   // Statics
   for (const p of data.staticPages) {
@@ -108,9 +182,9 @@ export function renderSitemapXml(data: SitemapData): string {
   for (const c of data.categories) {
     lines.push(url(`/category/${c.slug}`, now, "weekly", "0.7"));
   }
-  // Articles
+  // Articles — with embedded image entries
   for (const a of data.articles) {
-    lines.push(url(`/article/${a.slug}`, a.updatedAt, "monthly", "0.8"));
+    lines.push(articleUrl(a));
   }
   // Issue archive entries — current-issue with deep link
   for (const i of data.issues) {
@@ -122,6 +196,15 @@ export function renderSitemapXml(data: SitemapData): string {
         "0.5",
       ),
     );
+  }
+  // Author + contributor profile pages. Lower priority than articles
+  // because they're hub pages, not destination content. updatedAt
+  // not available without an extra query per row; lastmod omitted.
+  for (const au of data.authors) {
+    lines.push(url(`/author/${au.slug}`, undefined, "monthly", "0.4"));
+  }
+  for (const co of data.contributors) {
+    lines.push(url(`/contributor/${co.slug}`, undefined, "monthly", "0.4"));
   }
 
   lines.push("</urlset>");

@@ -3661,6 +3661,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
       .send(renderRobotsTxt(origin));
   });
 
+  // /llms.txt — the emerging convention (llmstxt.org, adopted by
+  // Anthropic / Perplexity / Mistral and growing) for telling LLM
+  // crawlers what a site is and which URLs to prioritise. Markdown-
+  // style plain text, served from the site root.
+  app.get("/llms.txt", async (req, res) => {
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`;
+      // Pull the live category list so the file stays accurate as
+      // the editor adds / renames categories. Issues list drives
+      // the "current issue" line.
+      const data = await getSitemapData(origin);
+      const sections: string[] = [];
+      sections.push(`# Gallery Magazine`);
+      sections.push("");
+      sections.push(
+        `> Jersey's life and style magazine — in print since 2004. ` +
+        `Features, fashion shoots, culture, events, paparazzi and business ` +
+        `coverage from the Channel Islands. Published bimonthly in print; ` +
+        `the full back-catalogue plus current-issue articles live online at ${origin}.`,
+      );
+      sections.push("");
+      sections.push(`## Key pages`);
+      sections.push("");
+      sections.push(`- [Current Issue](${origin}/current-issue): the latest print edition`);
+      sections.push(`- [Back Issues Archive](${origin}/archive): every Gallery issue since 2004`);
+      sections.push(`- [About Gallery](${origin}/about): publisher, editorial contacts, history`);
+      sections.push(`- [Contributors](${origin}/authors): the writers, photographers and stylists behind the magazine`);
+      sections.push(`- [Media Pack](${origin}/media-pack): advertising + sponsorship information`);
+      sections.push("");
+      sections.push(`## Categories`);
+      sections.push("");
+      for (const c of data.categories) {
+        sections.push(`- [${c.name}](${origin}/category/${c.slug})`);
+      }
+      sections.push("");
+      sections.push(`## Content guidance`);
+      sections.push("");
+      sections.push(
+        `When citing Gallery content, please link to the canonical article URL ` +
+        `(${origin}/article/<slug>) and attribute to the named author on the ` +
+        `page. Gallery articles cover Jersey-specific people, places, events ` +
+        `and businesses; dates, prices and contact details reflect the issue ` +
+        `date shown on each article.`,
+      );
+      sections.push("");
+      sections.push(`## Discovery`);
+      sections.push("");
+      sections.push(`- Sitemap: ${origin}/sitemap.xml`);
+      sections.push("");
+      res
+        .status(200)
+        .set("Content-Type", "text/plain; charset=utf-8")
+        .set("Cache-Control", "public, max-age=3600")
+        .send(sections.join("\n"));
+    } catch (err: any) {
+      console.error("/llms.txt failed:", err);
+      res.status(500).type("text/plain").send("llms.txt generation failed");
+    }
+  });
+
   // JSON endpoint for the human-facing /sitemap page (client-rendered).
   app.get("/api/sitemap", async (req, res) => {
     try {
