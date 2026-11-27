@@ -34,7 +34,7 @@ app.use(express.urlencoded({ extended: false }));
  * Tailwind inline styles, R2 image hosts, and Google Analytics is its
  * own piece of work, so leave it for a focused pass.
  */
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   // HSTS — force HTTPS for a year, include subdomains. Safe behind
   // Railway's HTTPS termination; only a downgrade attack on the very
   // first visit is unprotected (preload would close that gap).
@@ -51,6 +51,24 @@ app.use((_req, res, next) => {
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   );
+
+  // HTTP Link header: advertises discovery endpoints to clients that
+  // never parse the HTML body — agent-readiness scanners, link-only
+  // crawlers, and anything that follows RFC 8288 Link relations. Set
+  // on every response; cheap (~250 bytes) and lets an agent find
+  // sitemap / llms.txt / agent card without a full page fetch.
+  const proto = (req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
+  const host = req.get("host") || "gallery.je";
+  const origin = `${proto}://${host}`;
+  const linkParts = [
+    `<${origin}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
+    `<${origin}/llms.txt>; rel="alternate"; type="text/plain"; title="LLM index"`,
+    `<${origin}/.well-known/agent-card.json>; rel="service-desc"; type="application/json"`,
+    `<${origin}/.well-known/ard>; rel="describedby"; type="application/ld+json"`,
+    `<${origin}/AGENTS.md>; rel="help"; type="text/markdown"`,
+  ];
+  res.setHeader("Link", linkParts.join(", "));
+
   next();
 });
 

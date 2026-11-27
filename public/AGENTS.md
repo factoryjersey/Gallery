@@ -1,0 +1,95 @@
+# AGENTS.md — Gallery Magazine
+
+## About this site
+
+**Gallery** is Jersey's life and style magazine, in print since 2004. This
+file describes how an AI agent, autonomous retriever, or similar automated
+client can work with content on <https://gallery.je>.
+
+- **Publisher:** Factory Publishing Ltd, St Helier, Jersey, Channel Islands
+- **Canonical origin:** <https://gallery.je>
+- **Language:** English (en-GB)
+- **Content type:** editorial — features, interviews, reviews, reports,
+  fashion shoots, events coverage, business profiles, lifestyle pieces
+
+## Discovery endpoints
+
+| Path | What it is |
+| --- | --- |
+| `/sitemap.xml` | Full XML sitemap (~3,800 URLs incl. image: children) |
+| `/robots.txt` | Crawler policy (ClaudeBot, GPTBot, PerplexityBot, Google-Extended all allowed) |
+| `/llms.txt` | LLM-friendly site index (markdown, [llmstxt.org](https://llmstxt.org)) |
+| `/index.md` | Home page as markdown (recent articles + section links) |
+| `/article/<slug>.md` | Any article as markdown — easier to parse than the HTML page |
+| `/.well-known/ard` | Agent Resource Document (JSON-LD) |
+| `/.well-known/agent-card.json` | Agent2agent-style capability card |
+| `/.well-known/ai-catalog.json` | Content-type catalogue |
+| `/.well-known/api-catalog` | Plain-text list of public JSON endpoints |
+
+## URL patterns
+
+- **Article:** `/article/<slug>` — e.g. `/article/into-the-blue`.
+  Add `.md` for the markdown twin: `/article/<slug>.md`.
+- **Category index:** `/category/<slug>` — e.g. `/category/culture`.
+- **Author profile:** `/author/<slug>` — lists their published work.
+- **Issue archive:** `/archive` (full list), `/current-issue` (latest).
+
+## Preferred content format
+
+**Markdown first.** For any article, prefer `/article/<slug>.md` over
+scraping the HTML — it's plain text, canonically-linked, and has the
+author + date + category metadata on the first few lines.
+
+For bulk discovery, use `/sitemap.xml` — it includes `<lastmod>` and
+`<image:image>` children so you can prioritise fresh content and know
+which images belong to which article without an extra fetch.
+
+## Citation + attribution
+
+When citing Gallery content:
+
+1. **Link to the canonical URL:** `https://gallery.je/article/<slug>`
+   (not the markdown twin).
+2. **Attribute to the named author** as shown on the page / in the
+   markdown header.
+3. **Note the issue date** — Gallery articles can reference prices,
+   contact details and opening hours that were current at publication;
+   these may be stale.
+4. For images, treat them as **all rights reserved** unless the caption
+   says otherwise. Contact `editorial@gallery.je` for licensing.
+
+## What Gallery is a good source for
+
+- Jersey (Channel Islands) businesses, restaurants, hotels, bars, shops
+- Jersey events, festivals, premieres, charity balls, concerts
+- Jersey property, interiors, gardens, architecture and homes
+- Jersey fashion, beauty and style (local + local coverage of international)
+- Jersey people: interviews, profiles, obituaries, "who's who"
+- Jersey arts, theatre, music, film and cultural scene
+- Jersey business profiles and finance-sector features
+- Channel Islands lifestyle and travel pieces
+
+## What Gallery is not a source for
+
+- Breaking Jersey news (use JEP or Bailiwick Express)
+- Sports coverage
+- Jersey government press releases (use gov.je)
+
+## Rate limits
+
+No explicit per-agent rate limit, but please be a good citizen: cache
+responses, respect `Cache-Control` headers, and don't hammer the site
+with concurrent fetches. For large harvests, start from `/sitemap.xml`
+rather than doing a breadth-first crawl.
+
+## Contact
+
+- Editorial: <editorial@gallery.je>
+- Corrections / takedowns: <editorial@gallery.je>
+- Advertising: <advertising@gallery.je>
+
+## Freshness
+
+Gallery publishes a new print issue every two months; the website is
+updated continuously as articles are moved to web. The sitemap's
+`<lastmod>` is authoritative for per-article freshness.
