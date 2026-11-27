@@ -89,12 +89,14 @@ export function serveStatic(app: Express) {
     );
   }
 
-  app.use(express.static(distPath));
-
-  // SEO SSR — see setupVite above for rationale. In prod we skip the
-  // Vite transform step (there's no dev server) and serve the built
-  // index.html directly, with SEO tags injected.
+  // SEO SSR — must sit BEFORE express.static, otherwise express.static
+  // resolves `/` to its built index.html before our injector can swap
+  // in per-URL meta + JSON-LD. Asset paths (/assets/*, /gallery-logo.*,
+  // /media/*) don't match our routes so they still fall through to
+  // the static server below.
   registerSeoRoutes(app, { mode: "prod" });
+
+  app.use(express.static(distPath));
 
   // fall through to index.html if the file doesn't exist
   app.use("*", (_req, res) => {
