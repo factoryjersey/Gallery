@@ -34,6 +34,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import {
   articles, authors, contributors, issues, articleContributors,
+  categories, articleTags, tags,
 } from "@shared/schema";
 import { and, eq, desc, sql, isNotNull } from "drizzle-orm";
 import type { ArticleWithDetails } from "@shared/schema";
@@ -252,6 +253,29 @@ function buildWebSiteLd(origin: string): object {
   };
 }
 
+// ---------- helpers ----------
+
+type BreadcrumbEntry = { name: string; url: string };
+
+/** Build a schema.org BreadcrumbList from the given rungs. First rung
+ *  is implicit as Home — callers pass only the trailing path. */
+function buildBreadcrumbLd(origin: string, trail: BreadcrumbEntry[]): object {
+  const items = [
+    { name: SITE_NAME, url: origin + "/" },
+    ...trail,
+  ];
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((it, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: it.name,
+      item: it.url,
+    })),
+  };
+}
+
 // ---------- per-route resolvers ----------
 
 type Handler = (req: Request, origin: string) => Promise<RouteMeta | null>;
@@ -339,7 +363,24 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
     articleSection: section,
     keywords: tagNames.length ? tagNames.join(", ") : undefined,
     inLanguage: "en-GB",
+    isAccessibleForFree: true,
+    // speakable — hints to voice assistants (Google Assistant, Alexa
+    // "Read" etc.) which parts of the article to read aloud: the
+    // headline and the first paragraph of article body.
+    speakable: {
+      "@type": "SpeakableSpecification",
+      cssSelector: ["h1", "article p:first-of-type"],
+    },
   };
+
+  // Breadcrumb trail: Home > Category > Title. If there's no category
+  // we fall back to Home > Title.
+  const breadcrumbTrail: BreadcrumbEntry[] = [];
+  if (section && article.category?.slug) {
+    breadcrumbTrail.push({ name: section, url: `${origin}/category/${article.category.slug}` });
+  }
+  breadcrumbTrail.push({ name: article.title, url: canonical });
+  const breadcrumbLd = buildBreadcrumbLd(origin, breadcrumbTrail);
 
   const byline = authorName ? `By ${esc(authorName)}` : "";
   const dateLine = published
@@ -360,7 +401,7 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
     description: trimDesc(rawDesc),
     canonical,
     image,
-    jsonLd: newsArticle,
+    jsonLd: [newsArticle, breadcrumbLd],
     bodyHtml,
     mdAlternate: `${canonical}.md`,
     type: "article",
@@ -405,14 +446,19 @@ async function resolveCategory(req: Request, origin: string): Promise<RouteMeta 
       `<p>${esc(descText)}</p>` +
       `<h2>Latest in ${esc(cat.name)}</h2>` +
       listHtml,
-    jsonLd: {
-      "@context": "https://schema.org",
-      "@type": "CollectionPage",
-      name: `${cat.name} — Gallery`,
-      url: `${origin}/category/${cat.slug}`,
-      isPartOf: { "@id": `${origin}/#website` },
-      about: { "@type": "Thing", name: cat.name },
-    },
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: `${cat.name} — Gallery`,
+        url: `${origin}/category/${cat.slug}`,
+        isPartOf: { "@id": `${origin}/#website` },
+        about: { "@type": "Thing", name: cat.name },
+      },
+      buildBreadcrumbLd(origin, [
+        { name: cat.name, url: `${origin}/category/${cat.slug}` },
+      ]),
+    ],
     type: "website",
   };
 }
@@ -429,13 +475,26 @@ async function resolveAuthorPage(req: Request, origin: string): Promise<RouteMet
     .where(and(eq(articles.authorId, author.id), eq(articles.status, "published")))
     .orderBy(desc(articles.publishedAt))
     .limit(30);
+  // Beat / specialism — distinct categories this author has been
+  // published in. Powers Person.knowsAbout for the LLM citation
+  // signal "this journalist covers X".
+  const beatRows = await db
+    .selectDistinct({ name: categories.name })
+    .from(articles)
+    .innerJoin(categories, eq(articles.categoryId, categories.id))
+    .where(and(eq(articles.authorId, author.id), eq(articles.status, "published")));
+  const knowsAbout = beatRows.map((r) => r.name).filter(Boolean) as string[];
   const listHtml = artRows.length
     ? `<ul>${artRows.map((a) => `<li><a href="/article/${esc(a.slug)}">${esc(a.title)}</a></li>`).join("")}</ul>`
     : `<p>No published articles yet.</p>`;
   const bio = (author.bio as string | null) || "";
+  const role = (author.defaultRole as string | null) || "Writer";
   const descText = bio
     ? trimDesc(bio)
-    : `${author.name}, writer for Gallery Magazine — Jersey's life and style publication since 2004.`;
+    : `${author.name}, ${role.toLowerCase()} for Gallery Magazine — Jersey's life and style publication since 2004.`;
+  const beatLine = knowsAbout.length
+    ? `<p style="color:#666">Covers: ${knowsAbout.map(esc).join(", ")}.</p>`
+    : "";
   return {
     title: `${author.name}`,
     description: descText,
@@ -443,19 +502,29 @@ async function resolveAuthorPage(req: Request, origin: string): Promise<RouteMet
     bodyHtml:
       `<nav style="font-size:12px;color:#888;letter-spacing:.1em;text-transform:uppercase"><a href="/">Home</a> / <a href="/authors">Contributors</a> / <strong>${esc(author.name)}</strong></nav>` +
       `<h1>${esc(author.name)}</h1>` +
+      `<p style="color:#666">${esc(role)}, Gallery Magazine</p>` +
+      beatLine +
       (bio ? `<p>${esc(bio)}</p>` : `<p>${esc(descText)}</p>`) +
       `<h2>Published articles</h2>` +
       listHtml,
-    jsonLd: {
-      "@context": "https://schema.org",
-      "@type": "Person",
-      name: author.name,
-      url: `${origin}/author/${author.slug}`,
-      image: author.photoUrl || undefined,
-      description: bio || undefined,
-      jobTitle: "Writer",
-      worksFor: { "@id": `${origin}/#organization` },
-    },
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        name: author.name,
+        url: `${origin}/author/${author.slug}`,
+        image: author.photoUrl || undefined,
+        description: bio || undefined,
+        jobTitle: role,
+        worksFor: { "@id": `${origin}/#organization` },
+        knowsAbout: knowsAbout.length ? knowsAbout : undefined,
+        email: author.email || undefined,
+      },
+      buildBreadcrumbLd(origin, [
+        { name: "Contributors", url: `${origin}/authors` },
+        { name: author.name, url: `${origin}/author/${author.slug}` },
+      ]),
+    ],
     type: "website",
   };
 }
@@ -473,6 +542,14 @@ async function resolveContributorPage(req: Request, origin: string): Promise<Rou
     .where(and(eq(articleContributors.contributorId, c.id), eq(articles.status, "published")))
     .orderBy(desc(articles.publishedAt))
     .limit(30);
+  // Beats — categories this contributor has been credited on.
+  const beatRows = await db
+    .selectDistinct({ name: categories.name })
+    .from(articleContributors)
+    .innerJoin(articles, eq(articleContributors.articleId, articles.id))
+    .innerJoin(categories, eq(articles.categoryId, categories.id))
+    .where(and(eq(articleContributors.contributorId, c.id), eq(articles.status, "published")));
+  const knowsAbout = beatRows.map((r) => r.name).filter(Boolean) as string[];
   const listHtml = artRows.length
     ? `<ul>${artRows.map((a) => `<li><a href="/article/${esc(a.slug)}">${esc(a.title)}</a></li>`).join("")}</ul>`
     : `<p>No credited articles yet.</p>`;
@@ -481,6 +558,9 @@ async function resolveContributorPage(req: Request, origin: string): Promise<Rou
   const descText = bio
     ? trimDesc(bio)
     : `${c.name}, ${role.toLowerCase()} for Gallery Magazine — Jersey's life and style publication since 2004.`;
+  const beatLine = knowsAbout.length
+    ? `<p style="color:#666">Covers: ${knowsAbout.map(esc).join(", ")}.</p>`
+    : "";
   return {
     title: `${c.name}`,
     description: descText,
@@ -488,20 +568,28 @@ async function resolveContributorPage(req: Request, origin: string): Promise<Rou
     bodyHtml:
       `<nav style="font-size:12px;color:#888;letter-spacing:.1em;text-transform:uppercase"><a href="/">Home</a> / <a href="/authors">Contributors</a> / <strong>${esc(c.name)}</strong></nav>` +
       `<h1>${esc(c.name)}</h1>` +
-      `<p style="color:#666">${esc(role)}</p>` +
+      `<p style="color:#666">${esc(role)}, Gallery Magazine</p>` +
+      beatLine +
       (bio ? `<p>${esc(bio)}</p>` : `<p>${esc(descText)}</p>`) +
       `<h2>Credited work</h2>` +
       listHtml,
-    jsonLd: {
-      "@context": "https://schema.org",
-      "@type": "Person",
-      name: c.name,
-      url: `${origin}/contributor/${c.slug}`,
-      image: c.photoUrl || undefined,
-      description: bio || undefined,
-      jobTitle: role,
-      worksFor: { "@id": `${origin}/#organization` },
-    },
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        name: c.name,
+        url: `${origin}/contributor/${c.slug}`,
+        image: c.photoUrl || undefined,
+        description: bio || undefined,
+        jobTitle: role,
+        worksFor: { "@id": `${origin}/#organization` },
+        knowsAbout: knowsAbout.length ? knowsAbout : undefined,
+      },
+      buildBreadcrumbLd(origin, [
+        { name: "Contributors", url: `${origin}/authors` },
+        { name: c.name, url: `${origin}/contributor/${c.slug}` },
+      ]),
+    ],
     type: "website",
   };
 }
@@ -588,6 +676,190 @@ async function resolveCurrentIssue(_req: Request, _origin: string): Promise<Rout
       subhead +
       `<p>Read the latest issue of Gallery Magazine, bringing you the Channel Islands' best features, fashion, culture and events coverage.</p>` +
       articleList,
+    type: "website",
+  };
+}
+
+async function resolveMasthead(_req: Request, origin: string): Promise<RouteMeta> {
+  // Pull named editorial team from the authors table (anyone with
+  // defaultRole = 'Editorial'). The admin UI lets editors mark
+  // themselves this way; everything else is editable there.
+  const editorialRows = await db
+    .select({ name: authors.name, slug: authors.slug, role: authors.defaultRole, bio: authors.bio, photo: authors.photoUrl })
+    .from(authors)
+    .where(and(isNotNull(authors.slug), eq(authors.defaultRole, "Editorial")))
+    .orderBy(authors.name);
+
+  // Also pull named photographers / regular contributors from the
+  // contributors table so the masthead carries the whole team.
+  const teamRows = await db
+    .select({ name: contributors.name, slug: contributors.slug, role: contributors.defaultRole, bio: contributors.bio, photo: contributors.photoUrl })
+    .from(contributors)
+    .where(and(isNotNull(contributors.slug), isNotNull(contributors.defaultRole)))
+    .orderBy(contributors.name);
+
+  const editorialHtml = editorialRows.length
+    ? editorialRows.map((r) => {
+      const bioLine = r.bio ? ` — ${esc(String(r.bio))}` : "";
+      const roleLine = r.role ? `, ${esc(String(r.role))}` : "";
+      return `<li><a href="/author/${esc(r.slug!)}"><strong>${esc(r.name)}</strong></a>${roleLine}${bioLine}</li>`;
+    }).join("")
+    : `<li>Editorial team listings coming soon — see <a href="/authors">all contributors</a>.</li>`;
+
+  const teamHtml = teamRows.length
+    ? teamRows.map((r) => {
+      const roleLine = r.role ? ` <span style="color:#888">— ${esc(String(r.role))}</span>` : "";
+      return `<li><a href="/contributor/${esc(r.slug!)}">${esc(r.name)}</a>${roleLine}</li>`;
+    }).join("")
+    : "";
+
+  return {
+    title: "Masthead",
+    description:
+      "The Gallery masthead — editors, writers, photographers and the wider team behind Jersey's life and style magazine.",
+    bodyHtml:
+      `<nav style="font-size:12px;color:#888;letter-spacing:.1em;text-transform:uppercase"><a href="/">Home</a> / <strong>Masthead</strong></nav>` +
+      `<h1>Gallery masthead</h1>` +
+      `<p>The team behind Gallery Magazine. Published by <strong>Factory Publishing Ltd</strong> in St Helier, Jersey, since 2004.</p>` +
+      `<h2>Editorial</h2>` +
+      `<ul>${editorialHtml}</ul>` +
+      (teamHtml ? `<h2>Regular contributors</h2><ul>${teamHtml}</ul>` : "") +
+      `<h2>Publisher</h2>` +
+      `<p><strong>Factory Publishing Ltd</strong><br>St Helier, Jersey, Channel Islands<br>Founded 2004<br>` +
+      `<a href="mailto:editorial@gallery.je">editorial@gallery.je</a></p>` +
+      `<h2>Editorial policies</h2>` +
+      `<ul>` +
+      `<li><a href="/editorial-standards">Editorial standards + ethics</a></li>` +
+      `<li><a href="/corrections">Corrections policy</a></li>` +
+      `<li><a href="/about">About Gallery</a></li>` +
+      `<li><a href="/contact">Contact</a></li>` +
+      `</ul>`,
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": "AboutPage",
+        name: "Gallery masthead",
+        url: `${origin}/masthead`,
+        mainEntity: { "@id": `${origin}/#organization` },
+        description:
+          "Masthead: the editors, writers, photographers and contributors behind Gallery Magazine.",
+      },
+      buildBreadcrumbLd(origin, [
+        { name: "Masthead", url: `${origin}/masthead` },
+      ]),
+    ],
+    type: "website",
+  };
+}
+
+function resolveEditorialStandards(_req: Request, origin: string): RouteMeta {
+  return {
+    title: "Editorial standards",
+    description:
+      "Gallery's editorial standards and ethics — sourcing, fact-checking, independence, named authorship, right of reply and corrections policy.",
+    bodyHtml:
+      `<nav style="font-size:12px;color:#888;letter-spacing:.1em;text-transform:uppercase"><a href="/">Home</a> / <strong>Editorial standards</strong></nav>` +
+      `<h1>Editorial standards + ethics</h1>` +
+      `<p>Gallery Magazine has been published in Jersey, Channel Islands since 2004. This page sets out the editorial standards we hold ourselves to across print and online at gallery.je. These standards apply equally to staff writers, commissioned freelancers and columnists.</p>` +
+
+      `<h2>Independence</h2>` +
+      `<p>Gallery is independently owned and operated by Factory Publishing Ltd. Our editorial direction is set by the editor; advertisers, sponsors and commercial partners do not influence what we cover or how. Sponsored content, advertorial and partner features are clearly marked as such so readers can tell what is editorial and what is paid.</p>` +
+
+      `<h2>Sourcing + fact-checking</h2>` +
+      `<p>Features rely primarily on first-person reporting: interviews with named sources, visits to the places and businesses covered, and material our writers and photographers gather in Jersey. Quotes are checked back with sources where there is any doubt. Prices, opening times and other data points are verified before publication but can change — see "Corrections" below.</p>` +
+      `<p>When we rely on third-party reporting, we attribute it in the body of the article, link to the original where possible, and name the source. We do not publish anonymous allegations about identifiable individuals.</p>` +
+
+      `<h2>Named authorship + bylines</h2>` +
+      `<p>Every editorial piece carries a named byline. You can see a writer's full published work on their <a href="/authors">contributor page</a>. Photography is credited to the photographer where available; stock or supplied images are marked.</p>` +
+
+      `<h2>Right of reply</h2>` +
+      `<p>Where an article is critical of a named person or organisation, we offer the subject a reasonable opportunity to respond before publication. Responses received after publication that raise material concerns are added to the article as an update, with the date and the nature of the change recorded.</p>` +
+
+      `<h2>Conflicts of interest</h2>` +
+      `<p>Writers declare any financial, personal or professional relationship with the subject of a piece. Material conflicts are either noted at the top of the article or the piece is reassigned. Review pieces (restaurants, hotels, products) note when a visit or sample was provided free; otherwise assume our team paid.</p>` +
+
+      `<h2>Images + privacy</h2>` +
+      `<p>Event + paparazzi photography shows people at public events who are reasonably on notice that they may be photographed. If you appear in a Gallery photograph and would like it removed, email <a href="mailto:editorial@gallery.je">editorial@gallery.je</a> and we will consider the request promptly.</p>` +
+
+      `<h2>Corrections</h2>` +
+      `<p>We correct factual errors as soon as we are made aware of them. See the full <a href="/corrections">corrections policy</a> for how to submit a correction and how we record changes.</p>` +
+
+      `<h2>AI and automation</h2>` +
+      `<p>Gallery articles are written by named human journalists. We use AI tools for routine production tasks (grammar + spellcheck, image processing, generating draft alt-text for accessibility). AI is not used to generate article text or imagery that is passed off as human work, and all editorial decisions are made by named editors.</p>` +
+
+      `<h2>Contact the editor</h2>` +
+      `<p>Questions about these standards or about a specific piece:<br>` +
+      `<a href="mailto:editorial@gallery.je">editorial@gallery.je</a></p>`,
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": ["WebPage", "CreativeWork"],
+        name: "Editorial standards + ethics",
+        url: `${origin}/editorial-standards`,
+        about: { "@id": `${origin}/#organization` },
+        description:
+          "Gallery's editorial standards: independence, sourcing, named authorship, right of reply, conflicts of interest, corrections, and AI policy.",
+      },
+      buildBreadcrumbLd(origin, [
+        { name: "Editorial standards", url: `${origin}/editorial-standards` },
+      ]),
+    ],
+    type: "website",
+  };
+}
+
+function resolveCorrections(_req: Request, origin: string): RouteMeta {
+  return {
+    title: "Corrections",
+    description:
+      "Gallery's corrections policy — how we handle factual errors in print and online, how to submit a correction, and our commitment to transparency.",
+    bodyHtml:
+      `<nav style="font-size:12px;color:#888;letter-spacing:.1em;text-transform:uppercase"><a href="/">Home</a> / <strong>Corrections</strong></nav>` +
+      `<h1>Corrections policy</h1>` +
+      `<p>Gallery is committed to getting the facts right. When we don't, we correct errors promptly and transparently. This page explains how.</p>` +
+
+      `<h2>What counts as a correction</h2>` +
+      `<p>A correction is a change to a Gallery article that fixes a factual error — a wrong name, date, price, address, attribution, figure, or quote. Changes that don't alter meaning (typo fixes, style tweaks, broken links) are made silently.</p>` +
+
+      `<h2>How to submit a correction</h2>` +
+      `<p>Email <a href="mailto:editorial@gallery.je">editorial@gallery.je</a> with:</p>` +
+      `<ul>` +
+      `<li>The URL of the article (and the issue number if it was in print)</li>` +
+      `<li>The specific claim you believe is incorrect</li>` +
+      `<li>What you believe the correct information is, with sources where possible</li>` +
+      `<li>Your name and relationship to the subject (we don't publish this, but it helps us assess the request)</li>` +
+      `</ul>` +
+      `<p>We aim to acknowledge every corrections email within two working days and to decide on the correction within five.</p>` +
+
+      `<h2>How corrections appear</h2>` +
+      `<p>Online: the article is updated in place, the <code>dateModified</code> timestamp is advanced, and a dated correction note is added either inline or at the foot of the article explaining what changed. We never silently alter a factual claim without noting that it was changed.</p>` +
+      `<p>Print: a correction is run in the next available print issue under "Corrections" at the front of the magazine.</p>` +
+
+      `<h2>Retractions</h2>` +
+      `<p>In rare cases where an article is fundamentally in error or should not have been published, we retract it. Retracted articles are replaced with a brief notice that records what the original piece claimed, what we got wrong, and when the retraction was made. The original URL continues to resolve so links in search results and third-party citations don't break.</p>` +
+
+      `<h2>Right of reply</h2>` +
+      `<p>If you are the subject of an article that contains claims you dispute, a correction is one option; we also offer a right-of-reply statement that we publish alongside the original article. See the <a href="/editorial-standards">editorial standards</a> page for details.</p>` +
+
+      `<h2>Record of corrections</h2>` +
+      `<p>Gallery keeps an internal corrections log going back to 2024. We are happy to share relevant entries on request to journalists or academics studying local media.</p>` +
+
+      `<h2>Contact</h2>` +
+      `<p>All corrections enquiries: <a href="mailto:editorial@gallery.je">editorial@gallery.je</a></p>`,
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": ["WebPage", "CreativeWork"],
+        name: "Corrections policy",
+        url: `${origin}/corrections`,
+        about: { "@id": `${origin}/#organization` },
+        description:
+          "Gallery's corrections policy: how to submit a correction, how corrections appear online and in print, retractions, and right of reply.",
+      },
+      buildBreadcrumbLd(origin, [
+        { name: "Corrections", url: `${origin}/corrections` },
+      ]),
+    ],
     type: "website",
   };
 }
@@ -830,6 +1102,9 @@ export function registerSeoRoutes(app: Express, opts: SeoRouterOptions): void {
     ["/", (req, origin) => resolveHome(req, origin)],
     ["/about", (req, origin) => Promise.resolve(resolveAbout(req, origin))],
     ["/contact", (req, origin) => Promise.resolve(resolveContact(req, origin))],
+    ["/masthead", resolveMasthead],
+    ["/editorial-standards", (req, origin) => Promise.resolve(resolveEditorialStandards(req, origin))],
+    ["/corrections", (req, origin) => Promise.resolve(resolveCorrections(req, origin))],
     ["/media-pack", (req, origin) => Promise.resolve(resolveMediaPack(req, origin))],
     ["/archive", resolveArchive],
     ["/current-issue", resolveCurrentIssue],

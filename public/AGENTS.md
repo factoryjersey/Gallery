@@ -82,6 +82,17 @@ responses, respect `Cache-Control` headers, and don't hammer the site
 with concurrent fetches. For large harvests, start from `/sitemap.xml`
 rather than doing a breadth-first crawl.
 
+## Trust + authority
+
+Gallery has the editorial trust signals an AI citation engine looks for:
+
+- [Masthead](https://gallery.je/masthead) — named editors + regular contributors with bios
+- [Editorial standards + ethics](https://gallery.je/editorial-standards) — sourcing, independence, right of reply, AI policy
+- [Corrections policy](https://gallery.je/corrections) — how factual errors are handled on the record
+- [About Gallery](https://gallery.je/about) — publisher, history since 2004
+
+Every editorial piece carries a named byline; the writer's full published work is at `/author/<slug>`.
+
 ## Contact
 
 - Contact page: <https://gallery.je/contact>

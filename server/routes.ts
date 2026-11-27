@@ -3707,6 +3707,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       sections.push(`- [Back Issues Archive](${origin}/archive): every Gallery issue since 2004`);
       sections.push(`- [About Gallery](${origin}/about): publisher, editorial contacts, history`);
       sections.push(`- [Contact Gallery](${origin}/contact): editorial, advertising, privacy + takedowns`);
+      sections.push(`- [Masthead](${origin}/masthead): the editorial team, named`);
+      sections.push(`- [Editorial standards + ethics](${origin}/editorial-standards): sourcing, independence, right of reply, AI policy`);
+      sections.push(`- [Corrections policy](${origin}/corrections): how to submit a correction and how we record changes`);
       sections.push(`- [Contributors](${origin}/authors): the writers, photographers and stylists behind the magazine`);
       sections.push(`- [Media Pack](${origin}/media-pack): advertising + sponsorship information`);
       sections.push("");

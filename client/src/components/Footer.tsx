@@ -93,6 +93,11 @@ export default function Footer() {
                   <span className="hover:text-foreground transition-colors cursor-pointer">Contact</span>
                 </Link>
               </li>
+              <li>
+                <Link href="/masthead">
+                  <span className="hover:text-foreground transition-colors cursor-pointer">Masthead</span>
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -113,6 +118,16 @@ export default function Footer() {
               <li>
                 <Link href="/cookies">
                   <span className="hover:text-foreground transition-colors cursor-pointer">Cookie Policy</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/editorial-standards">
+                  <span className="hover:text-foreground transition-colors cursor-pointer">Editorial Standards</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/corrections">
+                  <span className="hover:text-foreground transition-colors cursor-pointer">Corrections</span>
                 </Link>
               </li>
               <li>

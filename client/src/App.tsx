@@ -13,6 +13,9 @@ import CurrentIssue from "@/pages/current-issue";
 import Archive from "@/pages/archive";
 import About from "@/pages/about";
 import Contact from "@/pages/contact";
+import Masthead from "@/pages/masthead";
+import EditorialStandards from "@/pages/editorial-standards";
+import Corrections from "@/pages/corrections";
 import Authors from "@/pages/authors";
 import AuthorPage from "@/pages/author";
 import ContributorPage from "@/pages/contributor";
@@ -77,6 +80,9 @@ function Router() {
       <Route path="/archive" component={Archive} />
       <Route path="/about" component={About} />
       <Route path="/contact" component={Contact} />
+      <Route path="/masthead" component={Masthead} />
+      <Route path="/editorial-standards" component={EditorialStandards} />
+      <Route path="/corrections" component={Corrections} />
       <Route path="/authors" component={Authors} />
       <Route path="/author/:slug" component={AuthorPage} />
       <Route path="/contributor/:slug" component={ContributorPage} />
