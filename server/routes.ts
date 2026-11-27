@@ -3706,6 +3706,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       sections.push(`- [Current Issue](${origin}/current-issue): the latest print edition`);
       sections.push(`- [Back Issues Archive](${origin}/archive): every Gallery issue since 2004`);
       sections.push(`- [About Gallery](${origin}/about): publisher, editorial contacts, history`);
+      sections.push(`- [Contact Gallery](${origin}/contact): editorial, advertising, privacy + takedowns`);
       sections.push(`- [Contributors](${origin}/authors): the writers, photographers and stylists behind the magazine`);
       sections.push(`- [Media Pack](${origin}/media-pack): advertising + sponsorship information`);
       sections.push("");
@@ -3852,6 +3853,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/.well-known/ard", (req, res) => {
     sendJson(res, buildArd(`${req.protocol}://${req.get("host")}`));
   });
+  // ORANK + other scanners probe the .json suffix form canonically;
+  // serve the same body at both paths.
+  app.get("/.well-known/ard.json", (req, res) => {
+    sendJson(res, buildArd(`${req.protocol}://${req.get("host")}`));
+  });
   app.get("/.well-known/ard/index.json", (req, res) => {
     sendJson(res, buildArd(`${req.protocol}://${req.get("host")}`));
   });
@@ -3894,30 +3900,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
       description:
         "Catalogue of the content types Gallery publishes and how an AI agent can fetch them. Gallery is Jersey's life and style magazine.",
       version: "1",
-      contentTypes: [
+      // Scanners (ORANK et al) expect `entries` as an array of records
+      // with id/name/description/url fields. Keep it canonical.
+      entries: [
         {
-          type: "article",
-          urlPattern: `${origin}/article/<slug>`,
-          markdownUrlPattern: `${origin}/article/<slug>.md`,
-          index: `${origin}/sitemap.xml`,
-          description: "Feature, interview, review or report. English, en-GB.",
+          id: "article",
+          name: "Article",
+          description: "Feature, interview, review or report. English (en-GB). Primary content type on Gallery.",
+          url: `${origin}/article/<slug>`,
+          markdownUrl: `${origin}/article/<slug>.md`,
+          indexUrl: `${origin}/sitemap.xml`,
+          contentType: "text/html",
+          type: "content",
         },
         {
-          type: "category",
-          urlPattern: `${origin}/category/<slug>`,
-          description: "Listing of articles filed under a Gallery editorial section.",
+          id: "category",
+          name: "Category",
+          description: "Listing of articles filed under a Gallery editorial section (e.g. culture, food, business).",
+          url: `${origin}/category/<slug>`,
+          indexUrl: `${origin}/sitemap`,
+          contentType: "text/html",
+          type: "index",
         },
         {
-          type: "author",
-          urlPattern: `${origin}/author/<slug>`,
-          index: `${origin}/authors`,
+          id: "author",
+          name: "Author profile",
           description: "A Gallery writer's bio and published work.",
+          url: `${origin}/author/<slug>`,
+          indexUrl: `${origin}/authors`,
+          contentType: "text/html",
+          type: "profile",
         },
         {
-          type: "issue",
-          urlPattern: `${origin}/current-issue?issue=<number>`,
-          index: `${origin}/archive`,
-          description: "A Gallery print issue by number.",
+          id: "issue",
+          name: "Print issue",
+          description: "A Gallery bimonthly print issue by number. Covers 2004-present.",
+          url: `${origin}/current-issue?issue=<number>`,
+          indexUrl: `${origin}/archive`,
+          contentType: "text/html",
+          type: "collection",
+        },
+        {
+          id: "home",
+          name: "Home",
+          description: "Site home with latest editorial.",
+          url: `${origin}/`,
+          markdownUrl: `${origin}/index.md`,
+          contentType: "text/html",
+          type: "landing",
         },
       ],
       guidance: {
@@ -3925,6 +3955,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         preferredFormat: "markdown",
         locale: "en-GB",
       },
+      // Keep the legacy field name too, for forward-compat / scanners
+      // that look for either spelling.
+      contentTypes: [
+        { type: "article", urlPattern: `${origin}/article/<slug>`, markdownUrlPattern: `${origin}/article/<slug>.md`, index: `${origin}/sitemap.xml` },
+        { type: "category", urlPattern: `${origin}/category/<slug>` },
+        { type: "author", urlPattern: `${origin}/author/<slug>`, index: `${origin}/authors` },
+        { type: "issue", urlPattern: `${origin}/current-issue?issue=<number>`, index: `${origin}/archive` },
+      ],
     });
   });
 

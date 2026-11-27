@@ -31,6 +31,7 @@ const STATIC_PAGES = [
   { path: "/current-issue", label: "Current Issue" },
   { path: "/archive", label: "Back Issues" },
   { path: "/about", label: "About" },
+  { path: "/contact", label: "Contact" },
   { path: "/media-pack", label: "Advertise" },
   { path: "/privacy", label: "Privacy Policy" },
   { path: "/terms", label: "Terms of Service" },

@@ -21,7 +21,7 @@ client can work with content on <https://gallery.je>.
 | `/llms.txt` | LLM-friendly site index (markdown, [llmstxt.org](https://llmstxt.org)) |
 | `/index.md` | Home page as markdown (recent articles + section links) |
 | `/article/<slug>.md` | Any article as markdown — easier to parse than the HTML page |
-| `/.well-known/ard` | Agent Resource Document (JSON-LD) |
+| `/.well-known/ard.json` | Agent Resource Document (JSON-LD) |
 | `/.well-known/agent-card.json` | Agent2agent-style capability card |
 | `/.well-known/ai-catalog.json` | Content-type catalogue |
 | `/.well-known/api-catalog` | Plain-text list of public JSON endpoints |
@@ -84,6 +84,7 @@ rather than doing a breadth-first crawl.
 
 ## Contact
 
+- Contact page: <https://gallery.je/contact>
 - Editorial: <editorial@gallery.je>
 - Corrections / takedowns: <editorial@gallery.je>
 - Advertising: <advertising@gallery.je>

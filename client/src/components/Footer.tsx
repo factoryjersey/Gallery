@@ -88,6 +88,11 @@ export default function Footer() {
                   <span className="hover:text-foreground transition-colors cursor-pointer">Advertise</span>
                 </Link>
               </li>
+              <li>
+                <Link href="/contact">
+                  <span className="hover:text-foreground transition-colors cursor-pointer">Contact</span>
+                </Link>
+              </li>
             </ul>
           </div>
 

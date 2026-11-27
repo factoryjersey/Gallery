@@ -592,6 +592,42 @@ async function resolveCurrentIssue(_req: Request, _origin: string): Promise<Rout
   };
 }
 
+function resolveContact(_req: Request, origin: string): RouteMeta {
+  return {
+    title: "Contact Gallery",
+    description:
+      "Contact Gallery Magazine — editorial, advertising, corrections and general enquiries. Published by Factory Publishing Ltd in St Helier, Jersey.",
+    bodyHtml:
+      `<h1>Contact Gallery</h1>` +
+      `<p>Gallery Magazine is published by Factory Publishing Ltd, St Helier, Jersey, Channel Islands.</p>` +
+      `<h2>Editorial</h2>` +
+      `<p>Story ideas, press releases, corrections and general editorial enquiries:<br>` +
+      `<a href="mailto:editorial@gallery.je">editorial@gallery.je</a></p>` +
+      `<h2>Advertising</h2>` +
+      `<p>Display advertising, sponsored features, media pack requests and rate-card enquiries:<br>` +
+      `<a href="mailto:advertising@gallery.je">advertising@gallery.je</a><br>` +
+      `See the <a href="/media-pack">media pack</a> for formats and audience details.</p>` +
+      `<h2>Privacy + takedowns</h2>` +
+      `<p>Data-protection requests and content-takedown enquiries:<br>` +
+      `<a href="mailto:privacy@gallery.je">privacy@gallery.je</a></p>` +
+      `<h2>Address</h2>` +
+      `<p>Factory Publishing Ltd<br>St Helier<br>Jersey JE1<br>Channel Islands</p>` +
+      `<h2>On the web</h2>` +
+      `<ul>` +
+      `<li><a href="https://www.instagram.com/gallery_mag/">Instagram @gallery_mag</a></li>` +
+      `<li><a href="https://www.facebook.com/gallerymagjsy">Facebook /gallerymagjsy</a></li>` +
+      `<li><a href="https://www.linkedin.com/company/gallery-magazine-jersey/">LinkedIn /gallery-magazine-jersey</a></li>` +
+      `</ul>`,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "ContactPage",
+      url: `${origin}/contact`,
+      mainEntity: { "@id": `${origin}/#organization` },
+    },
+    type: "website",
+  };
+}
+
 function resolveAbout(_req: Request, origin: string): RouteMeta {
   return {
     title: "About Gallery",
@@ -793,6 +829,7 @@ export function registerSeoRoutes(app: Express, opts: SeoRouterOptions): void {
   const routes: Array<[string, Handler, { noindex?: boolean }?]> = [
     ["/", (req, origin) => resolveHome(req, origin)],
     ["/about", (req, origin) => Promise.resolve(resolveAbout(req, origin))],
+    ["/contact", (req, origin) => Promise.resolve(resolveContact(req, origin))],
     ["/media-pack", (req, origin) => Promise.resolve(resolveMediaPack(req, origin))],
     ["/archive", resolveArchive],
     ["/current-issue", resolveCurrentIssue],

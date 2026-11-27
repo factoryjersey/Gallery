@@ -64,7 +64,8 @@ app.use((req, res, next) => {
     `<${origin}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
     `<${origin}/llms.txt>; rel="alternate"; type="text/plain"; title="LLM index"`,
     `<${origin}/.well-known/agent-card.json>; rel="service-desc"; type="application/json"`,
-    `<${origin}/.well-known/ard>; rel="describedby"; type="application/ld+json"`,
+    `<${origin}/.well-known/ard.json>; rel="describedby"; type="application/ld+json"`,
+    `<${origin}/.well-known/ai-catalog.json>; rel="related"; type="application/json"`,
     `<${origin}/AGENTS.md>; rel="help"; type="text/markdown"`,
   ];
   res.setHeader("Link", linkParts.join(", "));

@@ -12,6 +12,7 @@ import Category from "@/pages/category";
 import CurrentIssue from "@/pages/current-issue";
 import Archive from "@/pages/archive";
 import About from "@/pages/about";
+import Contact from "@/pages/contact";
 import Authors from "@/pages/authors";
 import AuthorPage from "@/pages/author";
 import ContributorPage from "@/pages/contributor";
@@ -75,6 +76,7 @@ function Router() {
       <Route path="/current-issue" component={CurrentIssue} />
       <Route path="/archive" component={Archive} />
       <Route path="/about" component={About} />
+      <Route path="/contact" component={Contact} />
       <Route path="/authors" component={Authors} />
       <Route path="/author/:slug" component={AuthorPage} />
       <Route path="/contributor/:slug" component={ContributorPage} />
