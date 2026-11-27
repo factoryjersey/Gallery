@@ -2,6 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { ensureArticleImageColumns, fixCategoryDescriptions } from "./dataMigrations";
+import { initWpRedirects, wpRedirectMiddleware } from "./wpRedirects";
 import http from "http";
 
 const app = express();
@@ -90,6 +91,18 @@ app.use((req, res, next) => {
   await ensureArticleImageColumns();
   await fixCategoryDescriptions();
   const server = await registerRoutes(app);
+
+  // Reclaim backlinks: build the legacy-WordPress → current-slug map
+  // once, then install the 301 redirect middleware. Sits here — after
+  // registerRoutes so real API/sitemap handlers take precedence, and
+  // before setupVite/serveStatic so the SPA catch-all doesn't swallow
+  // the request first. Init runs in the background so a slow DB
+  // doesn't block server startup; until it finishes the middleware
+  // short-circuits and requests pass through as 404s.
+  initWpRedirects().catch((err) => {
+    console.error(`[wp-redirects] background init failed: ${err?.message || err}`);
+  });
+  app.use(wpRedirectMiddleware());
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

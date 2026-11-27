@@ -4,7 +4,7 @@
 import { db } from "./db";
 import { sql } from "drizzle-orm";
 import { articles, categories, issues } from "@shared/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, ne } from "drizzle-orm";
 
 export type SitemapData = {
   base: string;
@@ -35,7 +35,14 @@ export async function getSitemapData(origin: string): Promise<SitemapData> {
         updatedAt: articles.updatedAt,
       })
       .from(articles)
-      .where(and(eq(articles.status, "published"), eq(articles.contentType, "article")))
+      // Include every content type that has its own article page —
+      // regular articles, photo galleries (events / paparazzi /
+      // nightlife), fashion photoshoots. Only skip 'cartoon' because
+      // cartoons render inside a dedicated carousel UI rather than
+      // standalone pages worth crawling. Previously this filter was
+      // contentType = 'article' and silently excluded the entire
+      // events + fashion-shoots back-catalogue.
+      .where(and(eq(articles.status, "published"), ne(articles.contentType, "cartoon")))
       .orderBy(desc(articles.updatedAt)),
     db
       .select({ slug: categories.slug, name: categories.name })
