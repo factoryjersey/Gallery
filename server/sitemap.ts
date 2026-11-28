@@ -134,6 +134,56 @@ function escapeXml(s: string): string {
     .replace(/'/g, "&apos;");
 }
 
+/**
+ * Google News sitemap. Different schema from the regular one and
+ * strict rules: only articles published in the last 48 hours
+ * (Google will reject or ignore older entries); the news:publication
+ * block names the publisher + language; news:title is the headline;
+ * news:publication_date is the article's publishedAt. Each entry
+ * stays in the news sitemap exactly 2 days, then rolls off.
+ *
+ * Google + Bing + the newer ChatGPT / Perplexity news crawls all
+ * pick this up as a "this is a news publisher" signal, which is
+ * worth more than a bigger sitemap at the citation layer: it flags
+ * Gallery as an active primary-reporting source rather than a
+ * long-tail content site.
+ */
+export type NewsSitemapArticle = {
+  slug: string;
+  title: string;
+  publishedAt: string; // ISO
+  keywords: string[];
+};
+
+export function renderNewsSitemapXml(base: string, articles: NewsSitemapArticle[]): string {
+  const lines: string[] = [];
+  lines.push('<?xml version="1.0" encoding="UTF-8"?>');
+  lines.push(
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"' +
+    ' xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">',
+  );
+  for (const a of articles) {
+    lines.push("  <url>");
+    lines.push(`    <loc>${escapeXml(base + "/article/" + a.slug)}</loc>`);
+    lines.push("    <news:news>");
+    lines.push(
+      "      <news:publication>" +
+      "<news:name>Gallery</news:name>" +
+      "<news:language>en</news:language>" +
+      "</news:publication>",
+    );
+    lines.push(`      <news:publication_date>${a.publishedAt}</news:publication_date>`);
+    lines.push(`      <news:title>${escapeXml(a.title)}</news:title>`);
+    if (a.keywords.length) {
+      lines.push(`      <news:keywords>${escapeXml(a.keywords.join(", "))}</news:keywords>`);
+    }
+    lines.push("    </news:news>");
+    lines.push("  </url>");
+  }
+  lines.push("</urlset>");
+  return lines.join("\n");
+}
+
 export function renderSitemapXml(data: SitemapData): string {
   const now = new Date().toISOString();
 
@@ -255,13 +305,16 @@ export function renderRobotsTxt(origin: string): string {
     "Disallow: /api/",
     "",
     `Sitemap: ${base}/sitemap.xml`,
+    `Sitemap: ${base}/news-sitemap.xml`,
     "",
+    "# RSS (full-content feed, polled by news ingestors + LLM retrievers)",
+    `# ${base}/rss.xml`,
     "# LLM-friendly index (llmstxt.org convention)",
     `# ${base}/llms.txt`,
     "# Agent card:",
     `# ${base}/.well-known/agent-card.json`,
     "# Agent resource document:",
-    `# ${base}/.well-known/ard`,
+    `# ${base}/.well-known/ard.json`,
     "# Agent guidance:",
     `# ${base}/AGENTS.md`,
     "",

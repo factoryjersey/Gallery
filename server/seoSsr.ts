@@ -132,6 +132,10 @@ function buildHeadBlock(meta: RouteMeta, origin: string, pathname: string): stri
     );
   }
 
+  // RSS auto-discovery — feed readers + browser omnibox pick this up
+  // from the head of every page.
+  tags.push(`<link rel="alternate" type="application/rss+xml" title="Gallery — latest" href="${attr(origin + "/rss.xml")}" data-ssr="1">`);
+
   // Open Graph
   tags.push(`<meta property="og:type" content="${attr(type)}" data-ssr="1">`);
   tags.push(`<meta property="og:site_name" content="${attr(SITE_NAME)}" data-ssr="1">`);

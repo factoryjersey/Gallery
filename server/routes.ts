@@ -21,7 +21,7 @@ import {
   buildGalleryHtml,
   publicUrlForIssueImage,
 } from "./featureImport";
-import { getSitemapData, renderSitemapXml, renderRobotsTxt } from "./sitemap";
+import { getSitemapData, renderSitemapXml, renderRobotsTxt, renderNewsSitemapXml, type NewsSitemapArticle } from "./sitemap";
 import { generateExcerpt } from "./aiExcerpt";
 import { ingestPdf } from "./pdfIngest";
 import { extractImagesFromPageRange } from "./pdfImages";
@@ -3652,6 +3652,230 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Google News sitemap — rolling 48-hour window of just-published
+  // articles. Separate from /sitemap.xml because News has stricter
+  // schema (news: namespace, 48h cap, publication block). Helps
+  // Google News + Bing News + newer LLM news crawls flag Gallery as
+  // an active primary-reporting source rather than a long-tail
+  // content site.
+  app.get("/news-sitemap.xml", async (req, res) => {
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`;
+      const since = new Date(Date.now() - 48 * 60 * 60 * 1000);
+      const rows = await db
+        .select({
+          slug: articles.slug,
+          title: articles.title,
+          publishedAt: articles.publishedAt,
+          categoryName: categories.name,
+        })
+        .from(articles)
+        .leftJoin(categories, eq(articles.categoryId, categories.id))
+        .where(and(
+          eq(articles.status, "published"),
+          sql`${articles.publishedAt} >= ${since}`,
+          ne(articles.contentType, "cartoon"),
+        ))
+        .orderBy(desc(articles.publishedAt));
+      const payload: NewsSitemapArticle[] = rows.map((r) => ({
+        slug: r.slug,
+        title: r.title,
+        publishedAt: (r.publishedAt as Date).toISOString(),
+        keywords: r.categoryName ? [r.categoryName] : [],
+      }));
+      const xml = renderNewsSitemapXml(origin.replace(/\/$/, ""), payload);
+      res
+        .status(200)
+        .set("Content-Type", "application/xml; charset=utf-8")
+        .set("Cache-Control", "public, max-age=600") // 10 min — freshness matters here
+        .send(xml);
+    } catch (err: any) {
+      console.error("news-sitemap.xml failed:", err);
+      res.status(500).send("news sitemap generation failed");
+    }
+  });
+
+  // RSS 2.0 feed — full content (not excerpts). The oldest LLM /
+  // retrieval signal there is: every serious news ingestor polls
+  // RSS, and emitting the full article body (content:encoded) means
+  // they get the primary text in one fetch rather than scraping the
+  // HTML page per-URL.
+  const rssEscape = (s: string): string =>
+    String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  const rssCdata = (s: string): string =>
+    // CDATA can contain anything except the literal `]]>` sequence.
+    `<![CDATA[${String(s || "").replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
+
+  app.get("/rss.xml", async (req, res) => {
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`.replace(/\/$/, "");
+      const rows = await db
+        .select({
+          slug: articles.slug,
+          title: articles.title,
+          excerpt: articles.excerpt,
+          content: articles.content,
+          publishedAt: articles.publishedAt,
+          updatedAt: articles.updatedAt,
+          featuredImage: articles.featuredImage,
+          categoryName: categories.name,
+          authorName: authors.name,
+        })
+        .from(articles)
+        .leftJoin(categories, eq(articles.categoryId, categories.id))
+        .leftJoin(authors, eq(articles.authorId, authors.id))
+        .where(and(
+          eq(articles.status, "published"),
+          ne(articles.contentType, "cartoon"),
+        ))
+        .orderBy(desc(articles.publishedAt))
+        .limit(50);
+
+      const lastBuild = rows[0]?.publishedAt
+        ? new Date(rows[0].publishedAt as Date).toUTCString()
+        : new Date().toUTCString();
+
+      const items: string[] = [];
+      for (const r of rows) {
+        const url = `${origin}/article/${r.slug}`;
+        const pub = r.publishedAt ? new Date(r.publishedAt as Date).toUTCString() : "";
+        const desc = r.excerpt ? rssEscape(r.excerpt) : "";
+        items.push(
+          `    <item>\n` +
+          `      <title>${rssEscape(r.title)}</title>\n` +
+          `      <link>${rssEscape(url)}</link>\n` +
+          `      <guid isPermaLink="true">${rssEscape(url)}</guid>\n` +
+          (pub ? `      <pubDate>${pub}</pubDate>\n` : "") +
+          (r.authorName ? `      <dc:creator>${rssEscape(r.authorName)}</dc:creator>\n` : "") +
+          (r.categoryName ? `      <category>${rssEscape(r.categoryName)}</category>\n` : "") +
+          (r.featuredImage
+            ? `      <media:content url="${rssEscape(r.featuredImage)}" medium="image" />\n      <enclosure url="${rssEscape(r.featuredImage)}" type="image/jpeg" />\n`
+            : "") +
+          (desc ? `      <description>${desc}</description>\n` : "") +
+          `      <content:encoded>${rssCdata(r.content || "")}</content:encoded>\n` +
+          `    </item>`,
+        );
+      }
+
+      const xml =
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<rss version="2.0"` +
+        ` xmlns:content="http://purl.org/rss/1.0/modules/content/"` +
+        ` xmlns:atom="http://www.w3.org/2005/Atom"` +
+        ` xmlns:dc="http://purl.org/dc/elements/1.1/"` +
+        ` xmlns:media="http://search.yahoo.com/mrss/">\n` +
+        `  <channel>\n` +
+        `    <title>Gallery — Jersey's life &amp; style magazine</title>\n` +
+        `    <link>${rssEscape(origin)}/</link>\n` +
+        `    <atom:link href="${rssEscape(origin)}/rss.xml" rel="self" type="application/rss+xml" />\n` +
+        `    <description>Jersey's life and style magazine, in print since 2004. Features, fashion, culture, events, paparazzi and business from the Channel Islands.</description>\n` +
+        `    <language>en-gb</language>\n` +
+        `    <lastBuildDate>${lastBuild}</lastBuildDate>\n` +
+        `    <ttl>60</ttl>\n` +
+        `    <image>\n` +
+        `      <url>${rssEscape(origin)}/gallery-logo.png</url>\n` +
+        `      <title>Gallery</title>\n` +
+        `      <link>${rssEscape(origin)}/</link>\n` +
+        `    </image>\n` +
+        items.join("\n") + "\n" +
+        `  </channel>\n` +
+        `</rss>\n`;
+
+      res
+        .status(200)
+        .set("Content-Type", "application/rss+xml; charset=utf-8")
+        .set("Cache-Control", "public, max-age=900") // 15 min
+        .send(xml);
+    } catch (err: any) {
+      console.error("rss.xml failed:", err);
+      res.status(500).send("rss generation failed");
+    }
+  });
+
+  // Per-category RSS. Same shape, filtered to a category.
+  app.get("/feeds/:slug.rss", async (req, res) => {
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`.replace(/\/$/, "");
+      const all = await storage.getAllCategories();
+      const cat = (all || []).find((c: any) => c.slug === req.params.slug);
+      if (!cat) return res.status(404).type("text/plain").send("Category not found");
+      const rows = await db
+        .select({
+          slug: articles.slug,
+          title: articles.title,
+          excerpt: articles.excerpt,
+          content: articles.content,
+          publishedAt: articles.publishedAt,
+          featuredImage: articles.featuredImage,
+          authorName: authors.name,
+        })
+        .from(articles)
+        .leftJoin(authors, eq(articles.authorId, authors.id))
+        .where(and(
+          eq(articles.status, "published"),
+          eq(articles.categoryId, cat.id),
+          ne(articles.contentType, "cartoon"),
+        ))
+        .orderBy(desc(articles.publishedAt))
+        .limit(30);
+
+      const lastBuild = rows[0]?.publishedAt
+        ? new Date(rows[0].publishedAt as Date).toUTCString()
+        : new Date().toUTCString();
+
+      const items = rows.map((r) => {
+        const url = `${origin}/article/${r.slug}`;
+        const pub = r.publishedAt ? new Date(r.publishedAt as Date).toUTCString() : "";
+        const desc = r.excerpt ? rssEscape(r.excerpt) : "";
+        return (
+          `    <item>\n` +
+          `      <title>${rssEscape(r.title)}</title>\n` +
+          `      <link>${rssEscape(url)}</link>\n` +
+          `      <guid isPermaLink="true">${rssEscape(url)}</guid>\n` +
+          (pub ? `      <pubDate>${pub}</pubDate>\n` : "") +
+          (r.authorName ? `      <dc:creator>${rssEscape(r.authorName)}</dc:creator>\n` : "") +
+          `      <category>${rssEscape(cat.name)}</category>\n` +
+          (r.featuredImage ? `      <media:content url="${rssEscape(r.featuredImage)}" medium="image" />\n` : "") +
+          (desc ? `      <description>${desc}</description>\n` : "") +
+          `      <content:encoded>${rssCdata(r.content || "")}</content:encoded>\n` +
+          `    </item>`
+        );
+      }).join("\n");
+
+      const xml =
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<rss version="2.0"` +
+        ` xmlns:content="http://purl.org/rss/1.0/modules/content/"` +
+        ` xmlns:atom="http://www.w3.org/2005/Atom"` +
+        ` xmlns:dc="http://purl.org/dc/elements/1.1/"` +
+        ` xmlns:media="http://search.yahoo.com/mrss/">\n` +
+        `  <channel>\n` +
+        `    <title>Gallery — ${rssEscape(cat.name)}</title>\n` +
+        `    <link>${rssEscape(origin)}/category/${rssEscape(cat.slug)}</link>\n` +
+        `    <atom:link href="${rssEscape(origin)}/feeds/${rssEscape(cat.slug)}.rss" rel="self" type="application/rss+xml" />\n` +
+        `    <description>${rssEscape(cat.name)} coverage from Gallery, Jersey's life and style magazine.</description>\n` +
+        `    <language>en-gb</language>\n` +
+        `    <lastBuildDate>${lastBuild}</lastBuildDate>\n` +
+        items + "\n" +
+        `  </channel>\n` +
+        `</rss>\n`;
+
+      res
+        .status(200)
+        .set("Content-Type", "application/rss+xml; charset=utf-8")
+        .set("Cache-Control", "public, max-age=900")
+        .send(xml);
+    } catch (err: any) {
+      console.error(`/feeds/${req.params.slug}.rss failed:`, err);
+      res.status(500).send("rss generation failed");
+    }
+  });
+
   app.get("/robots.txt", (req, res) => {
     const origin = `${req.protocol}://${req.get("host")}`;
     res
@@ -3741,9 +3965,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       sections.push(`## Discovery`);
       sections.push("");
       sections.push(`- Sitemap: ${origin}/sitemap.xml (3,800+ URLs, including author + contributor profiles and image: children)`);
+      sections.push(`- Google News sitemap (rolling 48h): ${origin}/news-sitemap.xml`);
+      sections.push(`- RSS 2.0 feed with full article content: ${origin}/rss.xml`);
+      sections.push(`- Per-category RSS: ${origin}/feeds/<category-slug>.rss`);
       sections.push(`- Robots: ${origin}/robots.txt`);
       sections.push(`- Agent card: ${origin}/.well-known/agent-card.json`);
-      sections.push(`- Agent Resource Document: ${origin}/.well-known/ard`);
+      sections.push(`- Agent Resource Document: ${origin}/.well-known/ard.json`);
       sections.push(`- AI content catalog: ${origin}/.well-known/ai-catalog.json`);
       sections.push(`- Agent guidance: ${origin}/AGENTS.md`);
       sections.push("");

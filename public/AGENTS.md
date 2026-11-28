@@ -17,6 +17,9 @@ client can work with content on <https://gallery.je>.
 | Path | What it is |
 | --- | --- |
 | `/sitemap.xml` | Full XML sitemap (~3,800 URLs incl. image: children) |
+| `/news-sitemap.xml` | Google News sitemap — rolling 48-hour window of just-published articles |
+| `/rss.xml` | RSS 2.0 feed with **full article content** (not just excerpts) — ~50 most recent |
+| `/feeds/<category-slug>.rss` | Per-category RSS, same shape, filtered to one editorial section |
 | `/robots.txt` | Crawler policy (ClaudeBot, GPTBot, PerplexityBot, Google-Extended all allowed) |
 | `/llms.txt` | LLM-friendly site index (markdown, [llmstxt.org](https://llmstxt.org)) |
 | `/index.md` | Home page as markdown (recent articles + section links) |

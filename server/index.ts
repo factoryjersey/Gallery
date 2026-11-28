@@ -62,6 +62,8 @@ app.use((req, res, next) => {
   const origin = `${proto}://${host}`;
   const linkParts = [
     `<${origin}/sitemap.xml>; rel="sitemap"; type="application/xml"`,
+    `<${origin}/news-sitemap.xml>; rel="sitemap"; type="application/xml"; title="Google News sitemap"`,
+    `<${origin}/rss.xml>; rel="alternate"; type="application/rss+xml"; title="Gallery — latest"`,
     `<${origin}/llms.txt>; rel="alternate"; type="text/plain"; title="LLM index"`,
     `<${origin}/.well-known/agent-card.json>; rel="service-desc"; type="application/json"`,
     `<${origin}/.well-known/ard.json>; rel="describedby"; type="application/ld+json"`,
