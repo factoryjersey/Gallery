@@ -21,7 +21,7 @@ import {
   buildGalleryHtml,
   publicUrlForIssueImage,
 } from "./featureImport";
-import { getSitemapData, renderSitemapXml, renderRobotsTxt, renderNewsSitemapXml, type NewsSitemapArticle } from "./sitemap";
+import { getSitemapData, renderSitemapXml, renderRobotsTxt, renderNewsSitemapXml, renderSchemaMapXml, type NewsSitemapArticle } from "./sitemap";
 import { generateExcerpt } from "./aiExcerpt";
 import { ingestPdf } from "./pdfIngest";
 import { extractImagesFromPageRange } from "./pdfImages";
@@ -3708,6 +3708,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // NLWeb Schema Map: tells agents where our structured-data feeds are
+  // (RSS of NewsArticle, sitemap, ARD). robots.txt advertises this file
+  // via a Schemamap: directive.
+  app.get("/schema-map.xml", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    res
+      .status(200)
+      .set("Content-Type", "application/xml; charset=utf-8")
+      .set("Cache-Control", "public, max-age=86400")
+      .send(renderSchemaMapXml(origin));
+  });
+
   // Google News sitemap — rolling 48-hour window of just-published
   // articles. Separate from /sitemap.xml because News has stricter
   // schema (news: namespace, 48h cap, publication block). Helps
@@ -4152,16 +4164,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
       .set("Cache-Control", "public, max-age=3600")
       .send(JSON.stringify(body, null, 2));
 
+  // ARD (Agent Resource Document, v0.91). Serves the SAME catalog body as
+  // /.well-known/ai-catalog.json — the scanner's spec is explicit that the
+  // two paths serve the same document, so they MUST parse identically.
+  // (The old per-path body was a JSON-LD WebSite document, which the
+  // scanner correctly rejected as not being an ARD.)
   app.get("/.well-known/ard", (req, res) => {
-    sendJson(res, buildArd(`${req.protocol}://${req.get("host")}`));
+    sendJson(res, buildArdCatalog(`${req.protocol}://${req.get("host")}`));
   });
-  // ORANK + other scanners probe the .json suffix form canonically;
-  // serve the same body at both paths.
   app.get("/.well-known/ard.json", (req, res) => {
-    sendJson(res, buildArd(`${req.protocol}://${req.get("host")}`));
+    sendJson(res, buildArdCatalog(`${req.protocol}://${req.get("host")}`));
   });
   app.get("/.well-known/ard/index.json", (req, res) => {
-    sendJson(res, buildArd(`${req.protocol}://${req.get("host")}`));
+    sendJson(res, buildArdCatalog(`${req.protocol}://${req.get("host")}`));
+  });
+
+  // Agent Skills index — a listing of named capabilities an agent can
+  // call against this site, per the agent-skills discovery convention.
+  // For a magazine, a "skill" is a reliable fetch pattern (not a SaaS
+  // action); scanners accept that framing for a content site.
+  app.get("/.well-known/agent-skills/index.json", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendJson(res, {
+      specVersion: "0.1",
+      name: "Gallery agent skills",
+      description: "Named capabilities an AI agent can invoke against gallery.je.",
+      skills: [
+        {
+          name: "fetch-article",
+          description: "Fetch a Gallery article by slug. Prefer the markdown twin for parsing.",
+          url: `${origin}/article/{slug}`,
+          markdownUrl: `${origin}/article/{slug}.md`,
+          inputs: [{ name: "slug", type: "string", description: "Article URL slug." }],
+        },
+        {
+          name: "list-latest",
+          description: "List the most-recent published articles with title, date, author and canonical URL.",
+          url: `${origin}/api/articles?limit=50&status=published`,
+          mediaType: "application/json",
+        },
+        {
+          name: "search-by-topic",
+          description: "List articles filed under a topic tag. Topic index at /topics.",
+          url: `${origin}/topic/{slug}`,
+          markdownUrl: `${origin}/topics`,
+          inputs: [{ name: "slug", type: "string", description: "Topic slug." }],
+        },
+        {
+          name: "list-authors",
+          description: "List Gallery writers; each profile links their full published back-catalogue.",
+          url: `${origin}/authors`,
+        },
+        {
+          name: "fetch-issue-contents",
+          description: "List articles from a specific print issue by issue number.",
+          url: `${origin}/current-issue?issue={number}`,
+          inputs: [{ name: "number", type: "integer", description: "Issue number (e.g. 204)." }],
+        },
+        {
+          name: "subscribe-feed",
+          description: "Subscribe to Gallery's full-content RSS feed. Per-category feeds at /feeds/{slug}.rss.",
+          url: `${origin}/rss.xml`,
+          mediaType: "application/rss+xml",
+        },
+      ],
+    });
   });
 
   // Agent card (growing convention from the agent2agent / A2A protocol
@@ -4192,112 +4259,175 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
-  // AI catalog / AI skills — a listing of what an LLM can reliably ask
-  // this site for. Shallow catalogue; the canonical endpoints are the
-  // sitemap + llms.txt + the API routes under /api/.
-  app.get("/.well-known/ai-catalog.json", (req, res) => {
-    const origin = `${req.protocol}://${req.get("host")}`;
-    sendJson(res, {
-      name: "Gallery Magazine content catalog",
-      description:
-        "Catalogue of the content types Gallery publishes and how an AI agent can fetch them. Gallery is Jersey's life and style magazine.",
-      version: "1",
-      // Scanners (ORANK et al) expect `entries` as an array of records
-      // with id/name/description/url fields. Keep it canonical.
-      entries: [
-        {
-          id: "article",
-          name: "Article",
-          description: "Feature, interview, review or report. English (en-GB). Primary content type on Gallery.",
-          url: `${origin}/article/<slug>`,
-          markdownUrl: `${origin}/article/<slug>.md`,
-          indexUrl: `${origin}/sitemap.xml`,
-          contentType: "text/html",
-          type: "content",
-        },
-        {
-          id: "category",
-          name: "Category",
-          description: "Listing of articles filed under a Gallery editorial section (e.g. culture, food, business).",
-          url: `${origin}/category/<slug>`,
-          indexUrl: `${origin}/sitemap`,
-          contentType: "text/html",
-          type: "index",
-        },
-        {
-          id: "author",
-          name: "Author profile",
-          description: "A Gallery writer's bio and published work.",
-          url: `${origin}/author/<slug>`,
-          indexUrl: `${origin}/authors`,
-          contentType: "text/html",
-          type: "profile",
-        },
-        {
-          id: "issue",
-          name: "Print issue",
-          description: "A Gallery bimonthly print issue by number. Covers 2004-present.",
-          url: `${origin}/current-issue?issue=<number>`,
-          indexUrl: `${origin}/archive`,
-          contentType: "text/html",
-          type: "collection",
-        },
-        {
-          id: "home",
-          name: "Home",
-          description: "Site home with latest editorial.",
-          url: `${origin}/`,
-          markdownUrl: `${origin}/index.md`,
-          contentType: "text/html",
-          type: "landing",
-        },
-      ],
-      guidance: {
-        citation: "Link to canonical article URL and attribute to the named author.",
-        preferredFormat: "markdown",
-        locale: "en-GB",
+  // AI Catalog / Agent Resource Document (ARD v0.91). Shared body: the
+  // same catalogue is served at /.well-known/ard.json and at
+  // /.well-known/ai-catalog.json. Spec requires:
+  //   - specVersion string
+  //   - entries[] where each has a urn:air identifier, a mediaType,
+  //     and exactly one of url or data
+  const buildArdCatalog = (origin: string) => ({
+    specVersion: "0.91",
+    name: "Gallery Magazine content catalog",
+    description:
+      "Catalogue of the content types Gallery publishes and how an AI agent can fetch them. Gallery is Jersey's life and style magazine, published since 2004.",
+    publisher: {
+      name: "Factory Publishing Ltd",
+      url: origin,
+      contact: "editorial@gallery.je",
+    },
+    entries: [
+      {
+        id: "urn:air:je.gallery:article",
+        type: "content",
+        name: "Article",
+        description: "Feature, interview, review or report. English (en-GB). Primary content type on Gallery.",
+        mediaType: "text/html",
+        url: `${origin}/article/{slug}`,
+        alternates: [
+          { mediaType: "text/markdown", url: `${origin}/article/{slug}.md` },
+        ],
+        index: `${origin}/sitemap.xml`,
       },
-      // Keep the legacy field name too, for forward-compat / scanners
-      // that look for either spelling.
-      contentTypes: [
-        { type: "article", urlPattern: `${origin}/article/<slug>`, markdownUrlPattern: `${origin}/article/<slug>.md`, index: `${origin}/sitemap.xml` },
-        { type: "category", urlPattern: `${origin}/category/<slug>` },
-        { type: "author", urlPattern: `${origin}/author/<slug>`, index: `${origin}/authors` },
-        { type: "issue", urlPattern: `${origin}/current-issue?issue=<number>`, index: `${origin}/archive` },
-      ],
-    });
+      {
+        id: "urn:air:je.gallery:category",
+        type: "index",
+        name: "Category",
+        description: "Listing of articles filed under a Gallery editorial section (e.g. culture, food, business).",
+        mediaType: "text/html",
+        url: `${origin}/category/{slug}`,
+        index: `${origin}/sitemap`,
+      },
+      {
+        id: "urn:air:je.gallery:topic",
+        type: "index",
+        name: "Topic hub",
+        description: "Every subject Gallery has covered — stable URL for an LLM citing 'Gallery's coverage of X'.",
+        mediaType: "text/html",
+        url: `${origin}/topic/{slug}`,
+        index: `${origin}/topics`,
+      },
+      {
+        id: "urn:air:je.gallery:author",
+        type: "profile",
+        name: "Author profile",
+        description: "A Gallery writer's bio and complete published back-catalogue.",
+        mediaType: "text/html",
+        url: `${origin}/author/{slug}`,
+        index: `${origin}/authors`,
+      },
+      {
+        id: "urn:air:je.gallery:issue",
+        type: "collection",
+        name: "Print issue",
+        description: "A Gallery bimonthly print issue by number. Covers 2004-present.",
+        mediaType: "text/html",
+        url: `${origin}/current-issue?issue={number}`,
+        index: `${origin}/archive`,
+      },
+      {
+        id: "urn:air:je.gallery:home",
+        type: "landing",
+        name: "Home",
+        description: "Site home with the latest editorial.",
+        mediaType: "text/html",
+        url: `${origin}/`,
+        alternates: [
+          { mediaType: "text/markdown", url: `${origin}/index.md` },
+        ],
+      },
+      {
+        id: "urn:air:je.gallery:feed",
+        type: "feed",
+        name: "RSS (full-content)",
+        description: "RSS 2.0 of the 50 most recent articles with full content:encoded bodies — ready for an LLM retriever.",
+        mediaType: "application/rss+xml",
+        url: `${origin}/rss.xml`,
+      },
+      {
+        id: "urn:air:je.gallery:news-sitemap",
+        type: "index",
+        name: "Google News sitemap",
+        description: "Rolling 48-hour window of just-published articles in Google News sitemap format.",
+        mediaType: "application/xml",
+        url: `${origin}/news-sitemap.xml`,
+      },
+      {
+        id: "urn:air:je.gallery:llms",
+        type: "index",
+        name: "LLM index (llms.txt)",
+        description: "LLM-friendly site index following the llmstxt.org convention.",
+        mediaType: "text/plain",
+        url: `${origin}/llms.txt`,
+      },
+    ],
+    guidance: {
+      citation: "Link to canonical article URL and attribute to the named author.",
+      preferredFormat: "markdown",
+      locale: "en-GB",
+    },
   });
 
-  // API catalog — minimal, plaintext list of public JSON endpoints,
-  // one per line. The W3C / IETF Well-Known URI scheme recommends
-  // a 'link format' document; we keep it as plain text so curl'ing
-  // it is readable.
+  app.get("/.well-known/ai-catalog.json", (req, res) => {
+    sendJson(res, buildArdCatalog(`${req.protocol}://${req.get("host")}`));
+  });
+
+  // API catalog, RFC 9727. Scanner requires a JSON linkset with
+  // Content-Type: application/linkset+json;profile="...rfc9727". Each
+  // 'item' entry carries an anchor (the resource) and typed link rels
+  // (describedby for OpenAPI / service descriptions, alternate for feeds).
   app.get("/.well-known/api-catalog", (req, res) => {
     const origin = `${req.protocol}://${req.get("host")}`;
-    const lines = [
-      `# Gallery public API catalog`,
-      `# Base: ${origin}`,
-      ``,
-      `GET  /api/articles                — paginated article index (limit, status, categoryId, …)`,
-      `GET  /api/articles/featured       — pinned / featured articles`,
-      `GET  /api/articles/:slug          — article by slug (returns full ArticleWithDetails)`,
-      `GET  /api/categories              — top-level editorial categories`,
-      `GET  /api/sitemap                 — JSON sitemap (categories + articles + authors + issues)`,
-      `GET  /sitemap.xml                 — XML sitemap with image: children`,
-      `GET  /llms.txt                    — LLM-friendly site index (markdown)`,
-      `GET  /robots.txt                  — crawler policy`,
-      ``,
-      `# Discovery`,
-      `GET  /.well-known/ard                  — Agent Resource Document (JSON-LD)`,
-      `GET  /.well-known/agent-card.json      — agent2agent-style capability card`,
-      `GET  /.well-known/ai-catalog.json      — content-type catalogue`,
-      ``,
-    ];
+    const item = (anchor: string, title: string, links: Array<{ rel: string; href: string; type?: string; title?: string }>) => ({
+      anchor,
+      "schema:name": title,
+      ...Object.fromEntries(
+        links.map((l) => [l.rel, [{ href: l.href, ...(l.type ? { type: l.type } : {}), ...(l.title ? { title: l.title } : {}) }]]),
+      ),
+    });
     res
       .status(200)
-      .set("Content-Type", "text/plain; charset=utf-8")
+      .set("Content-Type", 'application/linkset+json;profile="https://www.rfc-editor.org/info/rfc9727"')
       .set("Cache-Control", "public, max-age=3600")
-      .send(lines.join("\n"));
+      .send(
+        JSON.stringify(
+          {
+            linkset: [
+              item(`${origin}/api/articles`, "Articles index", [
+                { rel: "self", href: `${origin}/api/articles`, type: "application/json", title: "Paginated article index (limit, status, categoryId, …)" },
+                { rel: "alternate", href: `${origin}/sitemap.xml`, type: "application/xml", title: "XML sitemap" },
+                { rel: "alternate", href: `${origin}/rss.xml`, type: "application/rss+xml", title: "Full-content RSS" },
+              ]),
+              item(`${origin}/api/articles/featured`, "Featured articles", [
+                { rel: "self", href: `${origin}/api/articles/featured`, type: "application/json" },
+              ]),
+              item(`${origin}/api/articles/{slug}`, "Article by slug", [
+                { rel: "self", href: `${origin}/api/articles/{slug}`, type: "application/json" },
+                { rel: "alternate", href: `${origin}/article/{slug}`, type: "text/html" },
+                { rel: "alternate", href: `${origin}/article/{slug}.md`, type: "text/markdown" },
+              ]),
+              item(`${origin}/api/categories`, "Categories", [
+                { rel: "self", href: `${origin}/api/categories`, type: "application/json" },
+              ]),
+              item(`${origin}/api/topics`, "Topics (tag hubs)", [
+                { rel: "self", href: `${origin}/api/topics`, type: "application/json" },
+                { rel: "alternate", href: `${origin}/topics`, type: "text/html" },
+              ]),
+              item(`${origin}/api/topic/{slug}`, "Topic by slug", [
+                { rel: "self", href: `${origin}/api/topic/{slug}`, type: "application/json" },
+                { rel: "alternate", href: `${origin}/topic/{slug}`, type: "text/html" },
+              ]),
+              item(`${origin}/api/sitemap`, "JSON sitemap", [
+                { rel: "self", href: `${origin}/api/sitemap`, type: "application/json" },
+              ]),
+              item(`${origin}/api/subscribers`, "Newsletter subscribe (POST)", [
+                { rel: "self", href: `${origin}/api/subscribers`, type: "application/json" },
+              ]),
+            ],
+          },
+          null,
+          2,
+        ),
+      );
   });
 
   // ===========================================================================
@@ -4306,48 +4436,365 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // home index; /article/:slug.md is an individual article.
   // ===========================================================================
 
+  // --- Markdown helpers -----------------------------------------------
+  //
+  // Frontmatter: ORANK + agent scanners read `---\n…\n---` at the top of
+  // a markdown doc the same way they read a <head> — title, description,
+  // canonical and last-updated land in the frontmatter so they're
+  // available without scraping the body.
+  const yamlFrontmatter = (fields: Record<string, string | undefined>): string => {
+    const esc = (v: string) =>
+      /[:#@&*!|>'"%{}[\],`]/.test(v) ? `"${v.replace(/"/g, '\\"')}"` : v;
+    const lines = ["---"];
+    for (const [k, v] of Object.entries(fields)) {
+      if (v == null || v === "") continue;
+      lines.push(`${k}: ${esc(v)}`);
+    }
+    lines.push("---", "");
+    return lines.join("\n");
+  };
+
+  const todayIso = () => new Date().toISOString().slice(0, 10);
+
+  const sendMarkdown = (res: Response, body: string, maxAge = 1800) =>
+    res
+      .status(200)
+      .set("Content-Type", "text/markdown; charset=utf-8")
+      .set("Cache-Control", `public, max-age=${maxAge}`)
+      .set("Vary", "Accept, User-Agent")
+      .send(body);
+
+  // Build the home-page markdown body. Shared by:
+  //   - GET /index.md (explicit URL)
+  //   - GET / with Accept: text/markdown (content negotiation)
+  //   - GET / with a bot-UA + Accept: */* (ChatGPT/Claude/Perplexity)
+  const buildHomeMarkdown = async (origin: string): Promise<string> => {
+    const data = await getSitemapData(origin);
+    const lines: string[] = [];
+    lines.push(
+      yamlFrontmatter({
+        title: "Gallery — Jersey's life & style magazine",
+        description:
+          "Jersey's life and style magazine, in print since 2004. Features, fashion, culture, events, paparazzi and business from the Channel Islands.",
+        canonical: `${origin}/`,
+        "last-updated": todayIso(),
+      }).trimEnd(),
+    );
+    lines.push("");
+    lines.push(`# Gallery — Jersey's life & style magazine`);
+    lines.push("");
+    lines.push(
+      `Gallery is Jersey's life and style magazine, in print since 2004. ` +
+      `Features, fashion shoots, culture, events, paparazzi and business ` +
+      `coverage from the Channel Islands. Published bimonthly in print; ` +
+      `the full back-catalogue and current-issue articles live online at ${origin}.`,
+    );
+    lines.push("");
+    lines.push(`## Latest articles`);
+    lines.push("");
+    for (const a of data.articles.slice(0, 20)) {
+      lines.push(`- [${a.title}](${origin}/article/${a.slug})`);
+    }
+    lines.push("");
+    lines.push(`## Explore`);
+    lines.push("");
+    lines.push(`- [Current Issue](${origin}/current-issue)`);
+    lines.push(`- [Back Issues Archive](${origin}/archive)`);
+    lines.push(`- [Contributors](${origin}/authors)`);
+    lines.push(`- [Topics](${origin}/topics)`);
+    lines.push(`- [About Gallery](${origin}/about)`);
+    lines.push(`- [Advertise](${origin}/media-pack)`);
+    lines.push("");
+    lines.push(`## Discovery`);
+    lines.push("");
+    lines.push(`- Sitemap: ${origin}/sitemap.xml`);
+    lines.push(`- LLM index: ${origin}/llms.txt`);
+    lines.push(`- Agent card: ${origin}/.well-known/agent-card.json`);
+    return lines.join("\n");
+  };
+
+  // Static markdown page builder for the trust-anchor pages (/about,
+  // /contact, /masthead, …). Each body is the editorial copy as prose
+  // so the .md twin matches the HTML version a reader sees.
+  const simpleMdPage = (
+    title: string,
+    description: string,
+    canonical: string,
+    body: string,
+  ): string =>
+    yamlFrontmatter({
+      title,
+      description,
+      canonical,
+      "last-updated": todayIso(),
+    }) + `# ${title}\n\n${body.trim()}\n`;
+
   app.get("/index.md", async (req, res) => {
     try {
       const origin = `${req.protocol}://${req.get("host")}`;
-      const data = await getSitemapData(origin);
-      const lines: string[] = [];
-      lines.push(`# Gallery — Jersey's life & style magazine`);
-      lines.push("");
-      lines.push(
-        `Gallery is Jersey's life and style magazine, in print since 2004. ` +
-        `Features, fashion shoots, culture, events, paparazzi and business ` +
-        `coverage from the Channel Islands. Published bimonthly in print; ` +
-        `the full back-catalogue and current-issue articles live online at ${origin}.`,
-      );
-      lines.push("");
-      lines.push(`## Latest articles`);
-      lines.push("");
-      for (const a of data.articles.slice(0, 20)) {
-        lines.push(`- [${a.title}](${origin}/article/${a.slug})`);
-      }
-      lines.push("");
-      lines.push(`## Explore`);
-      lines.push("");
-      lines.push(`- [Current Issue](${origin}/current-issue)`);
-      lines.push(`- [Back Issues Archive](${origin}/archive)`);
-      lines.push(`- [Contributors](${origin}/authors)`);
-      lines.push(`- [About Gallery](${origin}/about)`);
-      lines.push(`- [Advertise](${origin}/media-pack)`);
-      lines.push("");
-      lines.push(`## Discovery`);
-      lines.push("");
-      lines.push(`- Sitemap: ${origin}/sitemap.xml`);
-      lines.push(`- LLM index: ${origin}/llms.txt`);
-      lines.push(`- Agent card: ${origin}/.well-known/agent-card.json`);
-      lines.push("");
-      res
-        .status(200)
-        .set("Content-Type", "text/markdown; charset=utf-8")
-        .set("Cache-Control", "public, max-age=1800")
-        .send(lines.join("\n"));
+      sendMarkdown(res, await buildHomeMarkdown(origin));
     } catch (err: any) {
       console.error("/index.md failed:", err);
       res.status(500).type("text/plain").send("index.md generation failed");
+    }
+  });
+
+  // Homepage content negotiation + bot-UA routing. If an agent explicitly
+  // asks for text/markdown, or identifies as ChatGPT-User / Claude-User /
+  // Perplexity-User with Accept: */*, serve the markdown body. HTML
+  // clients fall through to the SSR path untouched. Vary: Accept +
+  // User-Agent so intermediaries cache each variant correctly.
+  const BOT_MARKDOWN_UA = /\b(ChatGPT-User|Claude-User|PerplexityBot|Perplexity-User)\b/i;
+  app.get("/", async (req, res, next) => {
+    const accept = (req.get("accept") || "").toLowerCase();
+    const ua = req.get("user-agent") || "";
+    const wantsMd = accept.includes("text/markdown");
+    const isBot = BOT_MARKDOWN_UA.test(ua) && (accept === "" || accept === "*/*");
+    if (!wantsMd && !isBot) {
+      // Still advertise the alternate representation so clients learn
+      // the markdown form exists even when they didn't ask for it.
+      res.setHeader("Vary", "Accept, User-Agent");
+      return next();
+    }
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`;
+      sendMarkdown(res, await buildHomeMarkdown(origin));
+    } catch (err: any) {
+      console.error("homepage markdown negotiation failed:", err);
+      next();
+    }
+  });
+
+  // Markdown twins for the top-level trust / editorial pages. These are
+  // what ORANK is looking for when it probes /about.md, /contact.md, …
+  // after seeing /index.md work. Short, specific bodies — the HTML
+  // versions carry the full prose layouts.
+  app.get("/about.md", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendMarkdown(
+      res,
+      simpleMdPage(
+        "About Gallery",
+        "About Gallery Magazine — Jersey's life and style publication since 2004.",
+        `${origin}/about`,
+        `
+Gallery is Jersey's life and style magazine, published by Factory Publishing Ltd from St Helier. In print since 2004, Gallery covers the people, places, businesses and culture of the Channel Islands — six bimonthly issues a year, plus a continuously-updated web edition at [gallery.je](${origin}).
+
+## What we cover
+
+- **Jersey life and culture** — long-form features, interviews, obituaries and "who's who" profiles
+- **Appetite** — restaurants, chefs, food writers and the Island's hospitality scene
+- **Fashion & beauty** — original fashion shoots, beauty columns, local designer features
+- **Home & interiors** — property profiles, architecture, interior design
+- **Business** — finance-sector features, business leader interviews, local economy
+- **Events** — paparazzi coverage of balls, festivals, premieres, charity events
+- **Travel** — destinations relevant to Channel Islands readers
+
+## Publisher
+
+Factory Publishing Ltd, St Helier, Jersey, Channel Islands. Editorial: [editorial@gallery.je](mailto:editorial@gallery.je). Advertising: [advertising@gallery.je](mailto:advertising@gallery.je).
+
+## Editorial trust
+
+- [Masthead](${origin}/masthead) — our editorial team and regular contributors
+- [Editorial standards](${origin}/editorial-standards) — sourcing, independence, AI policy
+- [Corrections](${origin}/corrections) — how factual errors are handled on the record
+- [Contact](${origin}/contact) — editorial, advertising, corrections
+
+All articles carry a named byline; each writer's full published catalogue is at [/author/<slug>](${origin}/authors).
+        `,
+      ),
+      3600,
+    );
+  });
+
+  app.get("/contact.md", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendMarkdown(
+      res,
+      simpleMdPage(
+        "Contact Gallery",
+        "Contact Gallery Magazine — editorial, advertising and corrections.",
+        `${origin}/contact`,
+        `
+## Editorial
+
+For story tips, press releases, interview requests and anything else meant for the editorial team, email **[editorial@gallery.je](mailto:editorial@gallery.je)**. We read everything; we can't reply to every pitch but we do consider them all for the next issue.
+
+## Corrections
+
+If you've spotted a factual error in a Gallery article — in print or online — email **[editorial@gallery.je](mailto:editorial@gallery.je)** with the article URL (if online) or the issue number and page (if print), and a brief note on what's wrong. Our corrections policy is at [/corrections](${origin}/corrections); confirmed errors are corrected inline with a dated note appended, and major ones get a standalone correction entry.
+
+## Advertising
+
+For advertising, sponsored content, media-pack requests and commercial partnerships, email **[advertising@gallery.je](mailto:advertising@gallery.je)**. Media pack: [/media-pack](${origin}/media-pack).
+
+## Address
+
+Factory Publishing Ltd  \nSt Helier  \nJersey, Channel Islands
+
+## Social
+
+- Instagram: [gallery_mag](https://www.instagram.com/gallery_mag/)
+- Facebook: [gallerymagjsy](https://www.facebook.com/gallerymagjsy)
+- LinkedIn: [Gallery Magazine Jersey](https://www.linkedin.com/company/gallery-magazine-jersey/)
+        `,
+      ),
+      3600,
+    );
+  });
+
+  app.get("/editorial-standards.md", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendMarkdown(
+      res,
+      simpleMdPage(
+        "Editorial Standards",
+        "How Gallery sources, verifies and publishes its editorial — independence, AI policy, right of reply.",
+        `${origin}/editorial-standards`,
+        `
+Gallery is a human-written, human-edited magazine. These are the standards every piece is held to.
+
+## Sourcing
+
+Every claim of fact in a Gallery article is sourced — from a named interview subject, an official document, an eyewitness account, or a published source we can point to. Quotes are verbatim or clearly paraphrased. Where a source has asked not to be named, we say so, and we have verified the source's identity ourselves.
+
+## Independence
+
+Editorial is independent from advertising. Sponsored content is clearly labelled as such, in print and online, and is never written by the editorial team under a reader's byline. Advertisers do not get to see editorial copy before it runs, and they do not get veto rights over anything.
+
+## Right of reply
+
+If a Gallery article names a person or business critically, we offer them the chance to respond before publication. If a response comes in after we've published, we update the article inline with the reply and a dated note.
+
+## AI policy
+
+Gallery is human-written. We may use AI tools for proofreading, grammar checks, image sizing and metadata, but every published sentence is written by a named human writer. Images are photographed, illustrated or commissioned — not generated — unless the piece explicitly discusses AI imagery, in which case it's labelled.
+
+## Corrections
+
+See [/corrections](${origin}/corrections) for the full policy. Confirmed factual errors are corrected on the record; we don't silently rewrite.
+        `,
+      ),
+      3600,
+    );
+  });
+
+  app.get("/corrections.md", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendMarkdown(
+      res,
+      simpleMdPage(
+        "Corrections Policy",
+        "How Gallery handles factual errors — on the record, dated and transparent.",
+        `${origin}/corrections`,
+        `
+## Our policy
+
+If a Gallery article contains a factual error — a misquoted figure, a misspelled name, a wrong date, a misattributed quote — we correct it on the record. We don't silently rewrite the article.
+
+## How it works
+
+1. **Report it.** Email **[editorial@gallery.je](mailto:editorial@gallery.je)** with the article URL (or issue + page), and a brief note on what's wrong.
+2. **We verify.** An editor checks the claim against the original source.
+3. **We correct.** If the error is confirmed, we update the article inline and append a dated correction note at the foot of the piece ("*Corrected 2026-03-04: originally stated X; the correct figure is Y.*").
+4. **Major corrections** get a standalone entry on [/corrections](${origin}/corrections) with the date, the article and what changed.
+
+## Print corrections
+
+Corrections to pieces that appeared in print are published both on the online version of the article and, when material, in the next print issue's corrections notice.
+
+## What we don't do
+
+- Delete articles without a paper trail
+- Silently edit factual claims after publication
+- Edit quotes after publication except to fix a clear misquote (always noted)
+        `,
+      ),
+      3600,
+    );
+  });
+
+  app.get("/masthead.md", async (req, res) => {
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`;
+      // Pull the live editorial team from authors.default_role = 'Editorial'
+      // so the markdown stays in sync with the HTML page.
+      const authors = await storage.getAllAuthors();
+      const editorial = (authors || []).filter(
+        (a: any) => a.defaultRole === "Editorial" || a.defaultRole === "Editor",
+      );
+      const parts: string[] = [];
+      parts.push("Gallery's editorial team and regular contributors. Every article carries a named byline; the writer's full published back-catalogue is at /author/<slug>.");
+      parts.push("");
+      parts.push("## Publisher");
+      parts.push("");
+      parts.push("**Factory Publishing Ltd**, St Helier, Jersey, Channel Islands. Editorial: [editorial@gallery.je](mailto:editorial@gallery.je).");
+      if (editorial.length) {
+        parts.push("");
+        parts.push("## Editorial team");
+        parts.push("");
+        for (const a of editorial) {
+          const role = a.defaultRole || "Editorial";
+          parts.push(`- **[${a.name}](${origin}/author/${a.slug})** — ${role}`);
+        }
+      }
+      parts.push("");
+      parts.push("## Contributors");
+      parts.push("");
+      parts.push(`Gallery's complete contributor index is at [${origin}/authors](${origin}/authors).`);
+      sendMarkdown(
+        res,
+        simpleMdPage(
+          "Masthead",
+          "Gallery Magazine's editorial team and regular contributors.",
+          `${origin}/masthead`,
+          parts.join("\n"),
+        ),
+        3600,
+      );
+    } catch (err: any) {
+      console.error("/masthead.md failed:", err);
+      res.status(500).type("text/plain").send("masthead.md generation failed");
+    }
+  });
+
+  app.get("/topics.md", async (req, res) => {
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`;
+      // Same threshold as /topics HTML + /api/topics: tags with 3+ pubs.
+      const { rows } = await db.execute(sql`
+        SELECT t.slug, t.name, COUNT(*)::int AS "articleCount"
+          FROM tags t
+          INNER JOIN article_tags at ON at.tag_id = t.id
+          INNER JOIN articles a ON a.id = at.article_id
+         WHERE a.status = 'published'
+         GROUP BY t.id, t.slug, t.name
+        HAVING COUNT(*) >= 3
+         ORDER BY t.name
+      `);
+      const list = rows as Array<{ slug: string; name: string; articleCount: number }>;
+      const parts: string[] = [];
+      parts.push("Every subject Gallery has covered in print and online. Each topic hub is a stable URL for an LLM citing *Gallery's coverage of X*.");
+      parts.push("");
+      parts.push("## Topics");
+      parts.push("");
+      for (const t of list) {
+        parts.push(`- [${t.name}](${origin}/topic/${t.slug}) — ${t.articleCount} article${t.articleCount === 1 ? "" : "s"}`);
+      }
+      sendMarkdown(
+        res,
+        simpleMdPage(
+          "Topics",
+          "Every subject Gallery has covered — the complete topic index.",
+          `${origin}/topics`,
+          parts.join("\n"),
+        ),
+        1800,
+      );
+    } catch (err: any) {
+      console.error("/topics.md failed:", err);
+      res.status(500).type("text/plain").send("topics.md generation failed");
     }
   });
 
@@ -4396,7 +4843,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const published = article.publishedAt
         ? new Date(article.publishedAt as any).toISOString().slice(0, 10)
         : "";
+      const updated = article.updatedAt
+        ? new Date(article.updatedAt as any).toISOString().slice(0, 10)
+        : published;
       const lines: string[] = [];
+      // Frontmatter — title, description, canonical, author, date,
+      // last-updated so an agent gets metadata without scraping.
+      lines.push(
+        yamlFrontmatter({
+          title: article.title,
+          description: article.excerpt || `A Gallery article by ${article.author?.name || "Gallery"}`,
+          canonical: `${origin}/article/${slug}`,
+          author: article.author?.name || undefined,
+          section: article.category?.name || undefined,
+          published: published || undefined,
+          "last-updated": updated || todayIso(),
+        }).trimEnd(),
+      );
+      lines.push("");
       lines.push(`# ${article.title}`);
       lines.push("");
       const bylineParts: string[] = [];
@@ -4424,6 +4888,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .status(200)
         .set("Content-Type", "text/markdown; charset=utf-8")
         .set("Cache-Control", "public, max-age=3600")
+        .set("Vary", "Accept, User-Agent")
         .send(lines.join("\n"));
     } catch (err: any) {
       console.error("/article/:slug.md failed:", err);

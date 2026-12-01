@@ -330,6 +330,10 @@ export function renderRobotsTxt(origin: string): string {
     "",
     `Sitemap: ${base}/sitemap.xml`,
     `Sitemap: ${base}/news-sitemap.xml`,
+    // NLWeb Schema Feeds: points agents at the structured-data feeds
+    // (JSONL/RSS) we publish so they can pull entity data over an open
+    // protocol instead of scraping HTML.
+    `Schemamap: ${base}/schema-map.xml`,
     "",
     "# RSS (full-content feed, polled by news ingestors + LLM retrievers)",
     `# ${base}/rss.xml`,
@@ -342,5 +346,41 @@ export function renderRobotsTxt(origin: string): string {
     "# Agent guidance:",
     `# ${base}/AGENTS.md`,
     "",
+  ].join("\n");
+}
+
+// NLWeb Schema Feeds XML — lists the structured-data feeds this site
+// publishes. Points at the full-content RSS (NewsArticle entities), the
+// XML sitemap (image: children = ImageObject), and the ARD catalog.
+export function renderSchemaMapXml(origin: string): string {
+  const base = origin.replace(/\/$/, "");
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<schemafeeds xmlns="http://schema.org/">',
+    `  <feed>`,
+    `    <url>${base}/rss.xml</url>`,
+    `    <format>application/rss+xml</format>`,
+    `    <entity>NewsArticle</entity>`,
+    `    <description>Full-content RSS of recent Gallery articles.</description>`,
+    `  </feed>`,
+    `  <feed>`,
+    `    <url>${base}/sitemap.xml</url>`,
+    `    <format>application/xml</format>`,
+    `    <entity>WebPage</entity>`,
+    `    <description>XML sitemap with image: children.</description>`,
+    `  </feed>`,
+    `  <feed>`,
+    `    <url>${base}/news-sitemap.xml</url>`,
+    `    <format>application/xml</format>`,
+    `    <entity>NewsArticle</entity>`,
+    `    <description>Google News sitemap — 48-hour rolling window.</description>`,
+    `  </feed>`,
+    `  <feed>`,
+    `    <url>${base}/.well-known/ard.json</url>`,
+    `    <format>application/json</format>`,
+    `    <entity>Dataset</entity>`,
+    `    <description>Agent Resource Document (ARD v0.91) — entity catalog.</description>`,
+    `  </feed>`,
+    '</schemafeeds>',
   ].join("\n");
 }

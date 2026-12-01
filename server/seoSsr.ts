@@ -1322,12 +1322,37 @@ export function registerNotFoundHandler(app: Express, opts: SeoRouterOptions): v
   app.use(async (req: Request, res: Response, next: NextFunction) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
     if (res.headersSent) return next();
-    const accept = req.get("accept") || "";
+    const accept = (req.get("accept") || "").toLowerCase();
+    const origin = originOf(req);
+    // Agent-friendly 404: when the client explicitly accepts markdown,
+    // return a markdown body with a helpful message + discovery links.
+    // ORANK's agent-friendly-404 check needs the 404 status AND a
+    // Markdown body ≥ 20 chars with a link.
+    if (accept.includes("text/markdown")) {
+      const path = req.originalUrl || req.url || "/";
+      const body =
+        `---\n` +
+        `title: "Not Found"\n` +
+        `status: 404\n` +
+        `---\n\n` +
+        `# Not Found\n\n` +
+        `No page at \`${path}\` on Gallery (${origin}). The URL may be out of date, or the content may have been moved.\n\n` +
+        `## Try instead\n\n` +
+        `- [Site index](${origin}/sitemap.xml) — every live article URL\n` +
+        `- [Topics](${origin}/topics) — subject-level hubs\n` +
+        `- [Latest articles (markdown)](${origin}/index.md)\n` +
+        `- [LLM site index](${origin}/llms.txt)\n` +
+        `- [Agent guidance](${origin}/AGENTS.md)\n`;
+      return res
+        .status(404)
+        .set("Content-Type", "text/markdown; charset=utf-8")
+        .set("Vary", "Accept")
+        .end(body);
+    }
     if (!accept.includes("text/html") && !accept.includes("*/*")) {
       return res.status(404).type("text/plain").end("Not Found");
     }
     try {
-      const origin = originOf(req);
       await sendHtml(mode, vite, req, res, buildNotFoundMeta(req, origin));
     } catch {
       res.status(404).type("text/plain").end("Not Found");
