@@ -4008,7 +4008,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       sections.push(`## Categories`);
       sections.push("");
       for (const c of data.categories) {
-        sections.push(`- [${c.name}](${origin}/category/${c.slug})`);
+        sections.push(
+          `- [${c.name}](${origin}/category/${c.slug}) — focused section index at [${c.slug}/llms.txt](${origin}/category/${c.slug}/llms.txt)`,
+        );
       }
       sections.push("");
       if (data.topics?.length) {
@@ -4756,6 +4758,59 @@ Corrections to pieces that appeared in print are published both on the online ve
     } catch (err: any) {
       console.error("/masthead.md failed:", err);
       res.status(500).type("text/plain").send("masthead.md generation failed");
+    }
+  });
+
+  // Modular llms.txt per editorial section. ORANK bonus check: an agent
+  // working in one area can fetch a focused index instead of the whole
+  // site. Each category gets its own file listing the most-recent
+  // articles in that section.
+  app.get("/category/:slug/llms.txt", async (req, res) => {
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`;
+      const category = await storage.getCategoryBySlug(req.params.slug);
+      if (!category) return res.status(404).type("text/plain").send("category not found");
+      const { rows } = await db.execute(sql`
+        SELECT a.slug, a.title, a.excerpt, a.published_at
+          FROM articles a
+         WHERE a.category_id = ${category.id}
+           AND a.status = 'published'
+         ORDER BY a.published_at DESC NULLS LAST
+         LIMIT 100
+      `);
+      const list = rows as Array<{ slug: string; title: string; excerpt: string | null; published_at: Date | null }>;
+      const lines: string[] = [];
+      lines.push(`# Gallery — ${category.name}`);
+      lines.push("");
+      lines.push(
+        `> ${category.description || `Articles filed under ${category.name} on Gallery, Jersey's life and style magazine.`} ` +
+        `See the full topic list at ${origin}/topics and the site root index at ${origin}/llms.txt.`,
+      );
+      lines.push("");
+      lines.push(`## Latest ${category.name} articles`);
+      lines.push("");
+      for (const a of list) {
+        const date = a.published_at ? new Date(a.published_at).toISOString().slice(0, 10) : "";
+        const line = `- [${a.title}](${origin}/article/${a.slug})${date ? ` — ${date}` : ""}`;
+        lines.push(line);
+        if (a.excerpt) lines.push(`  ${a.excerpt.slice(0, 200)}${a.excerpt.length > 200 ? "…" : ""}`);
+      }
+      lines.push("");
+      lines.push(`## Section index`);
+      lines.push(`- HTML: ${origin}/category/${category.slug}`);
+      lines.push(`- RSS: ${origin}/feeds/${category.slug}.rss`);
+      lines.push("");
+      lines.push(`## Site root`);
+      lines.push(`- ${origin}/llms.txt`);
+      lines.push(`- ${origin}/AGENTS.md`);
+      res
+        .status(200)
+        .set("Content-Type", "text/plain; charset=utf-8")
+        .set("Cache-Control", "public, max-age=1800")
+        .send(lines.join("\n"));
+    } catch (err: any) {
+      console.error("/category/:slug/llms.txt failed:", err);
+      res.status(500).type("text/plain").send("section index failed");
     }
   });
 
