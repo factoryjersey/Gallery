@@ -1120,6 +1120,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Topics index — tags with 3+ published articles, in alpha order,
+  // for /topics. Threshold keeps the index meaningful; a tag with one
+  // orphan article is editorial noise, not a hub.
+  app.get("/api/topics", async (_req, res) => {
+    try {
+      const { rows } = await db.execute(sql`
+        SELECT t.slug, t.name, COUNT(*)::int AS "articleCount"
+          FROM tags t
+          INNER JOIN article_tags at ON at.tag_id = t.id
+          INNER JOIN articles a ON a.id = at.article_id
+         WHERE a.status = 'published'
+         GROUP BY t.id, t.slug, t.name
+        HAVING COUNT(*) >= 3
+         ORDER BY t.name
+      `);
+      res.json({ topics: rows });
+    } catch (error: any) {
+      console.error("Error fetching topics:", error);
+      res.status(500).json({ error: "Failed to fetch topics" });
+    }
+  });
+
+  // Single topic — the tag plus its published articles, newest first.
+  app.get("/api/topic/:slug", async (req, res) => {
+    try {
+      const tagRows = await db.select().from(tags).where(eq(tags.slug, req.params.slug)).limit(1);
+      const tag = tagRows[0];
+      if (!tag) return res.status(404).json({ error: "Topic not found" });
+
+      const articleRows = await db
+        .select({
+          id: articles.id,
+          slug: articles.slug,
+          title: articles.title,
+          excerpt: articles.excerpt,
+          featuredImage: articles.featuredImage,
+          publishedAt: articles.publishedAt,
+          categoryName: categories.name,
+          categorySlug: categories.slug,
+          authorName: authors.name,
+          authorSlug: authors.slug,
+        })
+        .from(articleTags)
+        .innerJoin(articles, eq(articleTags.articleId, articles.id))
+        .leftJoin(categories, eq(articles.categoryId, categories.id))
+        .leftJoin(authors, eq(articles.authorId, authors.id))
+        .where(and(eq(articleTags.tagId, tag.id), eq(articles.status, "published")))
+        .orderBy(desc(articles.publishedAt))
+        .limit(100);
+      res.json({ tag, articles: articleRows });
+    } catch (error: any) {
+      console.error(`Error fetching topic /${req.params.slug}:`, error);
+      res.status(500).json({ error: "Failed to fetch topic" });
+    }
+  });
+
   app.post("/api/tags", async (req, res) => {
     try {
       const validatedData = insertTagSchema.parse(req.body);
@@ -3943,6 +3999,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         sections.push(`- [${c.name}](${origin}/category/${c.slug})`);
       }
       sections.push("");
+      if (data.topics?.length) {
+        sections.push(`## Topics`);
+        sections.push("");
+        sections.push(
+          `Gallery's archive is also browseable by topic (every subject with 3+ ` +
+          `published articles). Each topic hub is a stable URL you can cite as ` +
+          `"Gallery's <topic> coverage":`,
+        );
+        sections.push("");
+        for (const t of data.topics) {
+          sections.push(`- [${t.name}](${origin}/topic/${t.slug})`);
+        }
+        sections.push("");
+        sections.push(`Full index: ${origin}/topics`);
+        sections.push("");
+      }
       sections.push(`## Markdown twins`);
       sections.push("");
       sections.push(

@@ -326,6 +326,36 @@ async function resolveHome(_req: Request, origin: string): Promise<RouteMeta> {
   };
 }
 
+async function fetchRelatedForArticle(sourceId: string, categoryId: string | null): Promise<Array<{ slug: string; title: string }>> {
+  try {
+    const { rows } = await db.execute(sql`
+      WITH source_tags AS (
+        SELECT tag_id FROM article_tags WHERE article_id = ${sourceId}
+      )
+      SELECT a.slug, a.title,
+             ((CASE WHEN a.category_id = ${categoryId} THEN 3 ELSE 0 END)
+              + COALESCE((SELECT COUNT(*)::int FROM article_tags at
+                           WHERE at.article_id = a.id
+                             AND at.tag_id IN (SELECT tag_id FROM source_tags)), 0)
+             ) AS score
+        FROM articles a
+        LEFT JOIN categories c ON c.id = a.category_id
+       WHERE a.id <> ${sourceId}
+         AND a.status = 'published'
+         AND a.content_type <> 'gallery'
+         AND COALESCE(c.slug, '') <> 'edito'
+       ORDER BY score DESC,
+                COALESCE(a.published_at, a.created_at) DESC
+       LIMIT 5
+    `);
+    return (rows as Array<{ slug: string; title: string; score: number }>)
+      .filter((r) => r.score > 0)
+      .map((r) => ({ slug: r.slug, title: r.title }));
+  } catch {
+    return [];
+  }
+}
+
 async function resolveArticle(req: Request, origin: string): Promise<RouteMeta | null> {
   const slug = req.params.slug;
   if (!slug) return null;
@@ -391,6 +421,20 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
     ? new Date(published).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" })
     : "";
   const standfirst = article.excerpt ? `<p><em>${esc(article.excerpt)}</em></p>` : "";
+  // Related articles — fetched here so crawlers that don't execute JS
+  // still see the deeper link trail from every article. Reader-facing
+  // related-articles widget renders client-side via <RelatedArticles>;
+  // this is the SSR fallback with the same picks.
+  const related = article.categoryId
+    ? await fetchRelatedForArticle(article.id, article.categoryId)
+    : [];
+  const relatedHtml = related.length
+    ? `<footer style="margin-top:40px;padding-top:24px;border-top:1px solid #ddd">` +
+      `<h2 style="font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#666">Read next</h2>` +
+      `<ul>${related.map((r) => `<li><a href="/article/${esc(r.slug)}">${esc(r.title)}</a></li>`).join("")}</ul>` +
+      `</footer>`
+    : "";
+
   const bodyHtml =
     `<article>` +
     `<header><p style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#888">${section ? esc(section) : "Article"}</p>` +
@@ -398,6 +442,7 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
     `<p style="color:#666">${byline}${byline && dateLine ? " · " : ""}${dateLine}</p></header>` +
     standfirst +
     (article.content || "") +
+    relatedHtml +
     `</article>`;
 
   return {
@@ -461,6 +506,128 @@ async function resolveCategory(req: Request, origin: string): Promise<RouteMeta 
       },
       buildBreadcrumbLd(origin, [
         { name: cat.name, url: `${origin}/category/${cat.slug}` },
+      ]),
+    ],
+    type: "website",
+  };
+}
+
+async function resolveTopic(req: Request, origin: string): Promise<RouteMeta | null> {
+  const slug = req.params.slug;
+  if (!slug) return null;
+  const tagRows = await db.select().from(tags).where(eq(tags.slug, slug)).limit(1);
+  const tag = tagRows[0];
+  if (!tag) return null;
+
+  // Articles carrying this tag, newest first. Cap at 100 — any more
+  // and the page is unreadable; any less and a deep archive looks
+  // thin.
+  const artRows = await db
+    .select({ slug: articles.slug, title: articles.title, publishedAt: articles.publishedAt, section: categories.name })
+    .from(articleTags)
+    .innerJoin(articles, eq(articleTags.articleId, articles.id))
+    .leftJoin(categories, eq(articles.categoryId, categories.id))
+    .where(and(eq(articleTags.tagId, tag.id), eq(articles.status, "published")))
+    .orderBy(desc(articles.publishedAt))
+    .limit(100);
+
+  if (!artRows.length) return null; // tag exists but nothing published — show 404
+
+  const listHtml = artRows
+    .map((a) => {
+      const d = a.publishedAt
+        ? new Date(a.publishedAt as any).toLocaleDateString("en-GB", { year: "numeric", month: "long" })
+        : "";
+      const sec = a.section ? ` <span style="color:#888">— ${esc(a.section)}</span>` : "";
+      return `<li><a href="/article/${esc(a.slug)}">${esc(a.title)}</a>${sec}${d ? ` <span style="color:#aaa">(${esc(d)})</span>` : ""}</li>`;
+    })
+    .join("");
+
+  const count = artRows.length;
+  const summary =
+    `${count === 100 ? "100+" : count} article${count === 1 ? "" : "s"} tagged ${tag.name}` +
+    ` from Gallery Magazine's back-catalogue — Jersey's life and style magazine since 2004.`;
+
+  return {
+    title: `${tag.name}`,
+    description:
+      `${tag.name} coverage from Gallery, Jersey's life & style magazine. ` +
+      `${summary} Features, interviews, reviews and reports tagged ${tag.name.toLowerCase()}.`,
+    bodyHtml:
+      `<nav style="font-size:12px;color:#888;letter-spacing:.1em;text-transform:uppercase"><a href="/">Home</a> / <a href="/topics">Topics</a> / <strong>${esc(tag.name)}</strong></nav>` +
+      `<h1>${esc(tag.name)}</h1>` +
+      `<p>${esc(summary)}</p>` +
+      `<ul>${listHtml}</ul>` +
+      `<p style="margin-top:24px;color:#888;font-size:14px"><a href="/topics">Browse all topics</a> · <a href="/rss.xml">RSS feed</a></p>`,
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: `${tag.name} — Gallery`,
+        url: `${origin}/topic/${tag.slug}`,
+        isPartOf: { "@id": `${origin}/#website` },
+        about: { "@type": "Thing", name: tag.name },
+        description: summary,
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: count,
+          itemListElement: artRows.slice(0, 20).map((a, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            url: `${origin}/article/${a.slug}`,
+            name: a.title,
+          })),
+        },
+      },
+      buildBreadcrumbLd(origin, [
+        { name: "Topics", url: `${origin}/topics` },
+        { name: tag.name, url: `${origin}/topic/${tag.slug}` },
+      ]),
+    ],
+    type: "website",
+  };
+}
+
+async function resolveTopics(_req: Request, origin: string): Promise<RouteMeta> {
+  // Only show topics with 3+ published articles — thin topics clutter
+  // without adding value. This leaves the meaningful hubs.
+  const { rows } = await db.execute(sql`
+    SELECT t.slug, t.name, COUNT(*)::int AS n
+      FROM tags t
+      INNER JOIN article_tags at ON at.tag_id = t.id
+      INNER JOIN articles a ON a.id = at.article_id
+     WHERE a.status = 'published'
+     GROUP BY t.id, t.slug, t.name
+    HAVING COUNT(*) >= 3
+     ORDER BY t.name
+  `);
+  const topicsList = rows as Array<{ slug: string; name: string; n: number }>;
+
+  const listHtml = topicsList.length
+    ? `<ul>${topicsList.map((t) => `<li><a href="/topic/${esc(t.slug)}">${esc(t.name)}</a> <span style="color:#888">(${t.n})</span></li>`).join("")}</ul>`
+    : `<p>No topics with enough articles yet.</p>`;
+
+  return {
+    title: "Topics",
+    description:
+      "Browse Gallery Magazine by topic — every subject Gallery has covered in print and online since 2004, with the number of articles on each.",
+    bodyHtml:
+      `<nav style="font-size:12px;color:#888;letter-spacing:.1em;text-transform:uppercase"><a href="/">Home</a> / <strong>Topics</strong></nav>` +
+      `<h1>Gallery topics</h1>` +
+      `<p>Every subject Gallery has covered since 2004. Each topic page lists the articles filed under it; a topic appears here once we have three or more published articles on it.</p>` +
+      listHtml +
+      `<p style="margin-top:24px;color:#888;font-size:14px">${topicsList.length} topic${topicsList.length === 1 ? "" : "s"} · also browse by <a href="/sitemap">section</a>, by <a href="/authors">author</a> or by <a href="/archive">issue</a>.</p>`,
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: "Gallery topics",
+        url: `${origin}/topics`,
+        isPartOf: { "@id": `${origin}/#website` },
+        description: "Index of every topic Gallery Magazine covers.",
+      },
+      buildBreadcrumbLd(origin, [
+        { name: "Topics", url: `${origin}/topics` },
       ]),
     ],
     type: "website",
@@ -1120,6 +1287,8 @@ export function registerSeoRoutes(app: Express, opts: SeoRouterOptions): void {
     ["/contributors", resolveAuthorsList],
     ["/article/:slug", resolveArticle],
     ["/category/:slug", resolveCategory],
+    ["/topics", resolveTopics],
+    ["/topic/:slug", resolveTopic],
     ["/author/:slug", resolveAuthorPage],
     ["/contributor/:slug", resolveContributorPage],
     ["/admin", (req, origin) => Promise.resolve(resolveAdmin(req, origin)), { noindex: true }],

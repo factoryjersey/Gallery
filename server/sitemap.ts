@@ -3,7 +3,7 @@
 
 import { db } from "./db";
 import { sql } from "drizzle-orm";
-import { articles, categories, issues, authors, contributors } from "@shared/schema";
+import { articles, categories, issues, authors, contributors, tags, articleTags } from "@shared/schema";
 import { eq, and, desc, ne, isNotNull } from "drizzle-orm";
 
 export type SitemapArticle = {
@@ -24,6 +24,7 @@ export type SitemapData = {
   issues: { number: number; displayLabel: string | null; publishedAt: string | null }[];
   authors: { slug: string }[];
   contributors: { slug: string }[];
+  topics: { slug: string; name: string }[];
 };
 
 const STATIC_PAGES = [
@@ -35,6 +36,7 @@ const STATIC_PAGES = [
   { path: "/masthead", label: "Masthead" },
   { path: "/editorial-standards", label: "Editorial Standards" },
   { path: "/corrections", label: "Corrections" },
+  { path: "/topics", label: "Topics" },
   { path: "/media-pack", label: "Advertise" },
   { path: "/privacy", label: "Privacy Policy" },
   { path: "/terms", label: "Terms of Service" },
@@ -43,7 +45,7 @@ const STATIC_PAGES = [
 ];
 
 export async function getSitemapData(origin: string): Promise<SitemapData> {
-  const [articleRows, categoryRows, issueRows, authorRows, contributorRows] = await Promise.all([
+  const [articleRows, categoryRows, issueRows, authorRows, contributorRows, topicRows] = await Promise.all([
     db
       .select({
         slug: articles.slug,
@@ -91,6 +93,18 @@ export async function getSitemapData(origin: string): Promise<SitemapData> {
       .from(contributors)
       .where(isNotNull(contributors.slug))
       .orderBy(contributors.slug),
+    // Topic hubs — tags with 3+ published articles. Same threshold as
+    // /topics so the sitemap matches what the browseable UI shows.
+    db.execute<{ slug: string; name: string }>(sql`
+      SELECT t.slug, t.name
+        FROM tags t
+        INNER JOIN article_tags at ON at.tag_id = t.id
+        INNER JOIN articles a ON a.id = at.article_id
+       WHERE a.status = 'published'
+       GROUP BY t.id, t.slug, t.name
+      HAVING COUNT(*) >= 3
+       ORDER BY t.name
+    `),
   ]);
 
   return {
@@ -122,6 +136,10 @@ export async function getSitemapData(origin: string): Promise<SitemapData> {
     })),
     authors: authorRows.map((a) => ({ slug: a.slug as string })),
     contributors: contributorRows.map((c) => ({ slug: c.slug as string })),
+    topics: (topicRows.rows as Array<{ slug: string; name: string }>).map((t) => ({
+      slug: t.slug,
+      name: t.name,
+    })),
   };
 }
 
@@ -259,6 +277,12 @@ export function renderSitemapXml(data: SitemapData): string {
   }
   for (const co of data.contributors) {
     lines.push(url(`/contributor/${co.slug}`, undefined, "monthly", "0.4"));
+  }
+  // Topic hubs — stable URLs an LLM can cite as "Gallery's <topic>
+  // coverage". Higher priority than author/contributor profiles
+  // because they package the archive rather than describing a person.
+  for (const t of data.topics) {
+    lines.push(url(`/topic/${t.slug}`, undefined, "weekly", "0.6"));
   }
 
   lines.push("</urlset>");

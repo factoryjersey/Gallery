@@ -34,6 +34,10 @@ client can work with content on <https://gallery.je>.
 - **Article:** `/article/<slug>` — e.g. `/article/into-the-blue`.
   Add `.md` for the markdown twin: `/article/<slug>.md`.
 - **Category index:** `/category/<slug>` — e.g. `/category/culture`.
+- **Topic hub:** `/topic/<slug>` — e.g. `/topic/jersey-weddings`. Every
+  subject Gallery has covered in print and online. Stable URL for
+  citations of the form *"Gallery's &lt;topic&gt; coverage"*. Full
+  topic index at `/topics`.
 - **Author profile:** `/author/<slug>` — lists their published work.
 - **Issue archive:** `/archive` (full list), `/current-issue` (latest).
 

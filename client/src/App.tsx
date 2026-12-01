@@ -16,6 +16,8 @@ import Contact from "@/pages/contact";
 import Masthead from "@/pages/masthead";
 import EditorialStandards from "@/pages/editorial-standards";
 import Corrections from "@/pages/corrections";
+import Topics from "@/pages/topics";
+import Topic from "@/pages/topic";
 import Authors from "@/pages/authors";
 import AuthorPage from "@/pages/author";
 import ContributorPage from "@/pages/contributor";
@@ -83,6 +85,8 @@ function Router() {
       <Route path="/masthead" component={Masthead} />
       <Route path="/editorial-standards" component={EditorialStandards} />
       <Route path="/corrections" component={Corrections} />
+      <Route path="/topics" component={Topics} />
+      <Route path="/topic/:slug" component={Topic} />
       <Route path="/authors" component={Authors} />
       <Route path="/author/:slug" component={AuthorPage} />
       <Route path="/contributor/:slug" component={ContributorPage} />
