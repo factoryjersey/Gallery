@@ -38,6 +38,7 @@ const STATIC_PAGES = [
   { path: "/corrections", label: "Corrections" },
   { path: "/topics", label: "Topics" },
   { path: "/media-pack", label: "Advertise" },
+  { path: "/developers", label: "Developers" },
   { path: "/privacy", label: "Privacy Policy" },
   { path: "/terms", label: "Terms of Service" },
   { path: "/cookies", label: "Cookie Policy" },

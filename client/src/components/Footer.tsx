@@ -103,6 +103,11 @@ export default function Footer() {
                   <span className="hover:text-foreground transition-colors cursor-pointer">Topics</span>
                 </Link>
               </li>
+              <li>
+                <Link href="/developers">
+                  <span className="hover:text-foreground transition-colors cursor-pointer">Developers</span>
+                </Link>
+              </li>
             </ul>
           </div>
 

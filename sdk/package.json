@@ -1,0 +1,57 @@
+{
+  "name": "gallery-magazine",
+  "version": "0.1.0",
+  "description": "Official JavaScript SDK + CLI for the Gallery Magazine (gallery.je) public read-only API — Jersey's life and style magazine, since 2004.",
+  "keywords": [
+    "gallery",
+    "gallery-magazine",
+    "jersey",
+    "channel-islands",
+    "news",
+    "magazine",
+    "api",
+    "sdk",
+    "cli",
+    "rss",
+    "articles"
+  ],
+  "homepage": "https://gallery.je",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/factoryjersey/Gallery.git",
+    "directory": "sdk"
+  },
+  "bugs": {
+    "email": "editorial@gallery.je",
+    "url": "https://github.com/factoryjersey/Gallery/issues"
+  },
+  "author": "Factory Publishing Ltd <editorial@gallery.je> (https://gallery.je)",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "gallery": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

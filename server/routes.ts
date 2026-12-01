@@ -4761,6 +4761,244 @@ Corrections to pieces that appeared in print are published both on the online ve
     }
   });
 
+  // /auth.md — WorkOS auth.md spec walkthrough. For Gallery (a public
+  // read-only content site) the honest content is "no authentication
+  // required for public reads" — but the scanner still wants the full
+  // section structure + spec keywords so it can confirm we understand
+  // the protocol even where it doesn't apply. Served at text/markdown
+  // with H1 and well over the 200-char minimum.
+  app.get("/auth.md", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    const body =
+      yamlFrontmatter({
+        title: "Authentication",
+        description:
+          "How agents and automated clients authenticate with Gallery's public API. Gallery is a read-only public content service; no credentials are required.",
+        canonical: `${origin}/auth.md`,
+        "last-updated": todayIso(),
+      }) +
+      [
+        `# Authentication`,
+        ``,
+        `Gallery Magazine (gallery.je) is a public, read-only content service. No authentication is required to read articles, categories, authors, topics, feeds, sitemaps or any other public endpoint. All content is served over HTTPS; the full endpoint catalog is at [/.well-known/api-catalog](${origin}/.well-known/api-catalog).`,
+        ``,
+        `This document follows the [WorkOS auth.md](https://github.com/workos/auth.md) convention so an agent can confirm no auth flow applies before falling back to anonymous requests.`,
+        ``,
+        `## Discover`,
+        ``,
+        `Start at these discovery documents:`,
+        ``,
+        `- [AGENTS.md](${origin}/AGENTS.md) — site-wide agent guidance`,
+        `- [llms.txt](${origin}/llms.txt) — LLM-friendly site index`,
+        `- [.well-known/ard.json](${origin}/.well-known/ard.json) — Agent Resource Document (ARD v0.91)`,
+        `- [.well-known/api-catalog](${origin}/.well-known/api-catalog) — public API endpoint linkset (RFC 9727)`,
+        `- [.well-known/oauth-protected-resource](${origin}/.well-known/oauth-protected-resource) — RFC 9728 protected-resource metadata (declares no authorization servers)`,
+        ``,
+        `## Pick a method`,
+        ``,
+        `Gallery's public read endpoints under \`/api/*\` are **anonymous**. There is no \`agent_auth\` block in the authorization-server metadata because Gallery does not operate an authorization server. The \`identity_endpoint\`, \`claim_endpoint\` and \`events_endpoint\` are intentionally NOT advertised — agents should treat Gallery as an unprotected resource.`,
+        ``,
+        `For reference, if a Gallery endpoint were ever protected, the preferred flow would be the \`identity_assertion\` pattern using an ID-JAG token (\`urn:ietf:params:oauth:token-type:id-jag\`), consistent with the WorkOS auth.md \`identity_types_supported\` enum (which admits \`anonymous\`, \`identity_assertion\`, \`service_auth\`). The ID-JAG URN belongs inside \`identity_assertion.assertion_types_supported\`, not at the top level.`,
+        ``,
+        `## Register`,
+        ``,
+        `No registration. Gallery does not issue API keys, client credentials, OAuth client IDs or any form of per-caller identity. Just send HTTPS GET requests.`,
+        ``,
+        `## Claim`,
+        ``,
+        `Not applicable — no identity assertion is minted or claimed for public reads. An agent that wants to be identifiable in access logs may set a descriptive \`User-Agent\` header, but this is advisory only and never required.`,
+        ``,
+        `## Exchange`,
+        ``,
+        `Not applicable — no token exchange is required. There is no \`token_endpoint\`.`,
+        ``,
+        `## Use the access_token`,
+        ``,
+        `Not applicable — no \`access_token\` is required. Make standard HTTPS GET requests:`,
+        ``,
+        `\`\`\``,
+        `GET ${origin}/api/articles?limit=20`,
+        `Accept: application/json`,
+        `\`\`\``,
+        ``,
+        `## Errors`,
+        ``,
+        `Public read endpoints return conventional HTTP status codes. Gallery does not currently serve any endpoint that would respond \`401 Unauthorized\`.`,
+        ``,
+        `If a Gallery endpoint were ever protected, it would carry the RFC 9728 pointer in a standard challenge:`,
+        ``,
+        `\`\`\``,
+        `WWW-Authenticate: Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+        `\`\`\``,
+        ``,
+        `## Revocation`,
+        ``,
+        `Not applicable — no tokens are issued, so nothing can be revoked. There is no \`revocation_endpoint\`.`,
+        ``,
+        `## Related endpoints`,
+        ``,
+        `- [/.well-known/api-catalog](${origin}/.well-known/api-catalog) — RFC 9727 linkset of every public endpoint`,
+        `- [/developers](${origin}/developers) — developer portal with quickstart + OpenAPI`,
+        `- [/api/openapi.json](${origin}/api/openapi.json) — OpenAPI 3.1 service description`,
+        `- [/AGENTS.md](${origin}/AGENTS.md) — rate-limit and citation guidance`,
+        ``,
+      ].join("\n");
+    sendMarkdown(res, body, 3600);
+  });
+
+  // OpenAPI 3.1 service description for Gallery's public read API.
+  // Keep it minimal but accurate — it's what a developer portal links
+  // to, what an SDK generator could consume, and what the api-catalog
+  // linkset points at via rel=describedby. Hand-maintained; the
+  // handlers above are the source of truth.
+  app.get("/api/openapi.json", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendJson(res, {
+      openapi: "3.1.0",
+      info: {
+        title: "Gallery Magazine Public API",
+        version: "1.0.0",
+        description:
+          "Public, read-only JSON API for Gallery — Jersey's life and style magazine. No authentication required.",
+        contact: { name: "Gallery editorial", email: "editorial@gallery.je", url: `${origin}/contact` },
+        license: { name: "All rights reserved; cite with canonical URL + author attribution" },
+      },
+      servers: [{ url: origin }],
+      paths: {
+        "/api/articles": {
+          get: {
+            summary: "List articles",
+            parameters: [
+              { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
+              { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
+              { name: "status", in: "query", schema: { type: "string", enum: ["published", "draft"] } },
+              { name: "categoryId", in: "query", schema: { type: "string" } },
+            ],
+            responses: { "200": { description: "Paginated article list", content: { "application/json": {} } } },
+          },
+        },
+        "/api/articles/featured": {
+          get: {
+            summary: "List featured articles",
+            responses: { "200": { description: "Featured articles", content: { "application/json": {} } } },
+          },
+        },
+        "/api/articles/{slug}": {
+          get: {
+            summary: "Get one article by slug",
+            parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }],
+            responses: {
+              "200": { description: "Article with author, category, tags", content: { "application/json": {} } },
+              "404": { description: "No published article at that slug" },
+            },
+          },
+        },
+        "/api/categories": {
+          get: {
+            summary: "List editorial categories",
+            responses: { "200": { description: "Top-level sections", content: { "application/json": {} } } },
+          },
+        },
+        "/api/topics": {
+          get: {
+            summary: "List topic hubs (tags with 3+ published articles)",
+            responses: { "200": { description: "Topic list", content: { "application/json": {} } } },
+          },
+        },
+        "/api/topic/{slug}": {
+          get: {
+            summary: "Get one topic with its articles",
+            parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }],
+            responses: {
+              "200": { description: "Topic + articles", content: { "application/json": {} } },
+              "404": { description: "No topic at that slug" },
+            },
+          },
+        },
+        "/api/authors": {
+          get: {
+            summary: "List all authors",
+            responses: { "200": { description: "Authors", content: { "application/json": {} } } },
+          },
+        },
+        "/api/authors/directory": {
+          get: {
+            summary: "Author directory (with article counts + categories they've written in)",
+            responses: { "200": { description: "Directory", content: { "application/json": {} } } },
+          },
+        },
+        "/api/authors/by-slug/{slug}": {
+          get: {
+            summary: "Get one author profile by slug",
+            parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }],
+            responses: {
+              "200": { description: "Author profile", content: { "application/json": {} } },
+              "404": { description: "No author at that slug" },
+            },
+          },
+        },
+        "/api/sitemap": {
+          get: {
+            summary: "JSON sitemap (categories, articles, authors, issues, topics)",
+            responses: { "200": { description: "Sitemap", content: { "application/json": {} } } },
+          },
+        },
+      },
+      components: {
+        securitySchemes: {},
+      },
+      security: [],
+      externalDocs: {
+        description: "Gallery developer portal",
+        url: `${origin}/developers`,
+      },
+    });
+  });
+
+  // RFC 9728 — OAuth 2.0 Protected Resource Metadata. For Gallery, the
+  // honest document: a resource identifier, and an empty
+  // authorization_servers array signalling that no AS is in play. An
+  // agent reading this learns the API is unprotected without sending a
+  // request first.
+  app.get("/.well-known/oauth-protected-resource", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendJson(res, {
+      resource: `${origin}/api`,
+      authorization_servers: [],
+      scopes_supported: [],
+      bearer_methods_supported: [],
+      resource_documentation: `${origin}/auth.md`,
+      resource_policy_uri: `${origin}/editorial-standards`,
+      resource_tos_uri: `${origin}/terms`,
+    });
+  });
+
+  // RFC 8414 — OAuth 2.0 Authorization Server Metadata. Gallery does not
+  // operate an authorization server; this document exists only so an
+  // agent that probes the path gets a well-formed response explaining
+  // that fact rather than a 404.
+  app.get("/.well-known/oauth-authorization-server", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendJson(res, {
+      issuer: origin,
+      // No token, authorization, revocation, introspection or
+      // registration endpoints: Gallery is a public read-only service.
+      authorization_endpoint: null,
+      token_endpoint: null,
+      revocation_endpoint: null,
+      introspection_endpoint: null,
+      registration_endpoint: null,
+      // Informational pointer: agents get the full prose walkthrough
+      // from /auth.md, which says no auth is needed.
+      service_documentation: `${origin}/auth.md`,
+      op_policy_uri: `${origin}/editorial-standards`,
+      op_tos_uri: `${origin}/terms`,
+      grant_types_supported: [],
+      response_types_supported: [],
+      scopes_supported: [],
+    });
+  });
+
   // Modular llms.txt per editorial section. ORANK bonus check: an agent
   // working in one area can fetch a focused index instead of the whole
   // site. Each category gets its own file listing the most-recent

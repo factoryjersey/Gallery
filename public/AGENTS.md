@@ -24,10 +24,17 @@ client can work with content on <https://gallery.je>.
 | `/llms.txt` | LLM-friendly site index (markdown, [llmstxt.org](https://llmstxt.org)) |
 | `/index.md` | Home page as markdown (recent articles + section links) |
 | `/article/<slug>.md` | Any article as markdown — easier to parse than the HTML page |
-| `/.well-known/ard.json` | Agent Resource Document (JSON-LD) |
+| `/.well-known/ard.json` | Agent Resource Document (ARD v0.91) |
 | `/.well-known/agent-card.json` | Agent2agent-style capability card |
-| `/.well-known/ai-catalog.json` | Content-type catalogue |
-| `/.well-known/api-catalog` | Plain-text list of public JSON endpoints |
+| `/.well-known/agent-skills/index.json` | Named agent skills listing |
+| `/.well-known/ai-catalog.json` | Same body as `ard.json` — ARD alias |
+| `/.well-known/api-catalog` | RFC 9727 JSON linkset of every public endpoint |
+| `/.well-known/oauth-protected-resource` | RFC 9728 — declares no auth required |
+| `/.well-known/oauth-authorization-server` | RFC 8414 — Gallery operates no AS |
+| `/schema-map.xml` | NLWeb Schema Feeds (structured-data feed list) |
+| `/auth.md` | WorkOS auth.md walkthrough — no credentials needed for public reads |
+| `/developers` | Developer portal — quickstart, endpoint list, SDK + CLI |
+| `/api/openapi.json` | OpenAPI 3.1 service description |
 
 ## URL patterns
 
@@ -81,6 +88,18 @@ When citing Gallery content:
 - Breaking Jersey news (use JEP or Bailiwick Express)
 - Sports coverage
 - Jersey government press releases (use gov.je)
+
+## SDK + CLI
+
+The official JavaScript SDK + `gallery` CLI is on npm as **`gallery-magazine`**:
+
+```
+npm install gallery-magazine
+npx gallery list-articles --limit=5
+npx gallery get-article <slug>
+```
+
+Source: <https://github.com/factoryjersey/Gallery/tree/main/sdk>. Full developer docs at <https://gallery.je/developers>.
 
 ## Rate limits
 

@@ -22,6 +22,7 @@ import Authors from "@/pages/authors";
 import AuthorPage from "@/pages/author";
 import ContributorPage from "@/pages/contributor";
 import MediaPack from "@/pages/media-pack";
+import Developers from "@/pages/developers";
 import Privacy from "@/pages/privacy";
 import Terms from "@/pages/terms";
 import Cookies from "@/pages/cookies";
@@ -91,6 +92,7 @@ function Router() {
       <Route path="/author/:slug" component={AuthorPage} />
       <Route path="/contributor/:slug" component={ContributorPage} />
       <Route path="/media-pack" component={MediaPack} />
+      <Route path="/developers" component={Developers} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/cookies" component={Cookies} />

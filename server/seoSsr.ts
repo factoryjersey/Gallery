@@ -1118,6 +1118,71 @@ function resolveMediaPack(_req: Request, _origin: string): RouteMeta {
   };
 }
 
+function resolveDevelopers(_req: Request, origin: string): RouteMeta {
+  return {
+    title: "Developers — Gallery Magazine",
+    description:
+      "Public JSON API for Gallery — Jersey's life and style magazine. Read-only, no authentication, full OpenAPI spec and an npm SDK + CLI.",
+    bodyHtml:
+      `<h1>Developers</h1>` +
+      `<p>Gallery exposes a public, read-only JSON API covering every published article, author, category, topic and print issue since 2004. No authentication, no rate caps beyond "be a good citizen", no sign-up. Pick any endpoint and start fetching.</p>` +
+      `<h2>Quickstart</h2>` +
+      `<pre><code>curl ${origin}/api/articles?limit=5</code></pre>` +
+      `<p>Every endpoint returns JSON. The full endpoint catalogue is in machine-readable form at <a href="/.well-known/api-catalog"><code>/.well-known/api-catalog</code></a> (RFC 9727 linkset) and the service description is at <a href="/api/openapi.json"><code>/api/openapi.json</code></a> (OpenAPI 3.1).</p>` +
+      `<h2>Authentication</h2>` +
+      `<p>None required for public reads. See <a href="/auth.md"><code>/auth.md</code></a> for the full WorkOS <code>auth.md</code>-shaped walkthrough. Protected-resource metadata is published at <a href="/.well-known/oauth-protected-resource"><code>/.well-known/oauth-protected-resource</code></a> (RFC 9728) and declares no authorization servers.</p>` +
+      `<h2>SDK + CLI</h2>` +
+      `<p>The official JavaScript SDK is published on npm:</p>` +
+      `<pre><code>npm install gallery-magazine</code></pre>` +
+      `<pre><code>import { GalleryClient } from "gallery-magazine";\n\nconst gallery = new GalleryClient();\nconst { articles } = await gallery.listArticles({ limit: 10 });\nfor (const a of articles) console.log(a.title);</code></pre>` +
+      `<p>The same package installs a <code>gallery</code> CLI:</p>` +
+      `<pre><code>npx gallery list-articles\nnpx gallery get-article into-the-blue\nnpx gallery list-topics</code></pre>` +
+      `<p>Source: <a href="https://github.com/factoryjersey/Gallery/tree/main/sdk">factoryjersey/Gallery, sdk/</a>.</p>` +
+      `<h2>Endpoints</h2>` +
+      `<ul>` +
+      `<li><code>GET /api/articles</code> — paginated article index (query: <code>limit</code>, <code>offset</code>, <code>status</code>, <code>categoryId</code>)</li>` +
+      `<li><code>GET /api/articles/featured</code> — pinned / featured articles</li>` +
+      `<li><code>GET /api/articles/:slug</code> — one article with author, category and tags</li>` +
+      `<li><code>GET /api/categories</code> — editorial sections</li>` +
+      `<li><code>GET /api/topics</code> — topic hubs (tags with 3+ articles)</li>` +
+      `<li><code>GET /api/topic/:slug</code> — one topic with its articles</li>` +
+      `<li><code>GET /api/authors</code> and <code>/api/authors/directory</code> — author listings</li>` +
+      `<li><code>GET /api/authors/by-slug/:slug</code> — one author profile</li>` +
+      `<li><code>GET /api/sitemap</code> — JSON sitemap</li>` +
+      `</ul>` +
+      `<h2>Content formats</h2>` +
+      `<ul>` +
+      `<li><strong>HTML</strong> — standard rendered pages at <code>/article/:slug</code>, <code>/category/:slug</code>, etc.</li>` +
+      `<li><strong>Markdown</strong> — every article has a <code>.md</code> twin at <code>/article/:slug.md</code>; the home index is at <code>/index.md</code>; trust pages (<code>/about.md</code>, <code>/contact.md</code>, <code>/masthead.md</code>, <code>/editorial-standards.md</code>, <code>/corrections.md</code>) are served similarly. Agents sending <code>Accept: text/markdown</code> or identifying as <code>Claude-User</code> / <code>ChatGPT-User</code> / <code>PerplexityBot</code> get markdown by content negotiation.</li>` +
+      `<li><strong>JSON</strong> — everything under <code>/api/</code>.</li>` +
+      `<li><strong>RSS 2.0</strong> — full-content feed at <code>/rss.xml</code>; per-category feeds at <code>/feeds/:slug.rss</code>.</li>` +
+      `<li><strong>XML sitemap</strong> — <code>/sitemap.xml</code> (full), <code>/news-sitemap.xml</code> (rolling 48h Google News).</li>` +
+      `</ul>` +
+      `<h2>Rate limits and etiquette</h2>` +
+      `<p>No hard per-IP cap, but please: cache aggressively, respect <code>Cache-Control</code> headers, and start large harvests from <code>/sitemap.xml</code> rather than crawling breadth-first. For bulk downstream use, prefer the RSS feed with <code>content:encoded</code> bodies over scraping HTML.</p>` +
+      `<h2>Discovery</h2>` +
+      `<ul>` +
+      `<li><a href="/AGENTS.md"><code>/AGENTS.md</code></a> — agent guidance</li>` +
+      `<li><a href="/llms.txt"><code>/llms.txt</code></a> — LLM-friendly index</li>` +
+      `<li><a href="/.well-known/ard.json"><code>/.well-known/ard.json</code></a> — ARD v0.91</li>` +
+      `<li><a href="/.well-known/agent-card.json"><code>/.well-known/agent-card.json</code></a></li>` +
+      `<li><a href="/.well-known/agent-skills/index.json"><code>/.well-known/agent-skills/index.json</code></a></li>` +
+      `</ul>` +
+      `<h2>Support</h2>` +
+      `<p>Developer or integration questions: <a href="mailto:editorial@gallery.je">editorial@gallery.je</a>. Bug reports on the SDK: via the GitHub repo linked above.</p>`,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "WebAPI",
+      name: "Gallery Magazine Public API",
+      url: `${origin}/developers`,
+      description: "Public read-only JSON API for Gallery Magazine (gallery.je).",
+      documentation: `${origin}/api/openapi.json`,
+      provider: { "@type": "NewsMediaOrganization", name: "Gallery", url: origin },
+    },
+    type: "website",
+  };
+}
+
 function resolvePrivacy(_req: Request, _origin: string): RouteMeta {
   return {
     title: "Privacy Policy",
@@ -1277,6 +1342,7 @@ export function registerSeoRoutes(app: Express, opts: SeoRouterOptions): void {
     ["/editorial-standards", (req, origin) => Promise.resolve(resolveEditorialStandards(req, origin))],
     ["/corrections", (req, origin) => Promise.resolve(resolveCorrections(req, origin))],
     ["/media-pack", (req, origin) => Promise.resolve(resolveMediaPack(req, origin))],
+    ["/developers", (req, origin) => Promise.resolve(resolveDevelopers(req, origin))],
     ["/archive", resolveArchive],
     ["/current-issue", resolveCurrentIssue],
     ["/privacy", (req, origin) => Promise.resolve(resolvePrivacy(req, origin))],
