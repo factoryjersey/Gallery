@@ -33,6 +33,12 @@
     <link rel="preconnect" href="https://pub-3b96f5fc8ba0456f9ffd861fc06e5e97.r2.dev" crossorigin />
     <link rel="dns-prefetch" href="https://pub-3b96f5fc8ba0456f9ffd861fc06e5e97.r2.dev" />
 
+    <!-- WebMCP (Web Model Context Protocol) discovery for in-page agents.
+         The rel="webmcp" link points at the declarative manifest; the
+         live tool surface is registered on navigator.modelContext by
+         src/lib/webmcp.ts as soon as the module boots. -->
+    <link rel="webmcp" href="/webmcp.json" type="application/json" />
+
     <!-- Brand fonts are Georgia (serif) and Arial (sans) — both system
          fonts, no webfont request needed. The previous 40-family Google
          Fonts bundle was render-blocking dead weight (~14KB of CSS plus

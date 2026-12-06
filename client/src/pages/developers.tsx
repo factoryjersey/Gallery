@@ -238,6 +238,36 @@ npx gallery list-topics`}</code>
           scraping HTML.
         </p>
 
+        <h2 style={h2}>WebMCP (in-page agents)</h2>
+        <p>
+          Browser-side agents can invoke Gallery's API as structured tools via
+          the draft Web Model Context Protocol. Every page registers a tool
+          surface on <code style={inlineCode}>navigator.modelContext</code>,{" "}
+          <code style={inlineCode}>document.modelContext</code> and{" "}
+          <code style={inlineCode}>window.webmcp</code> once the SPA boots; the
+          declarative manifest is at{" "}
+          <a href="/webmcp.json">
+            <code style={inlineCode}>/webmcp.json</code>
+          </a>{" "}
+          and discoverable from every page head via{" "}
+          <code style={inlineCode}>&lt;link rel="webmcp"&gt;</code>. Tools:{" "}
+          <code style={inlineCode}>list_articles</code>,{" "}
+          <code style={inlineCode}>get_article</code>,{" "}
+          <code style={inlineCode}>list_featured_articles</code>,{" "}
+          <code style={inlineCode}>list_categories</code>,{" "}
+          <code style={inlineCode}>list_topics</code>,{" "}
+          <code style={inlineCode}>get_topic</code>,{" "}
+          <code style={inlineCode}>list_authors</code>,{" "}
+          <code style={inlineCode}>list_author_directory</code>,{" "}
+          <code style={inlineCode}>get_author</code>,{" "}
+          <code style={inlineCode}>get_current_issue</code>.
+        </p>
+        <pre style={code}>
+          {`// in-page agent example
+const { tools, callTool } = navigator.modelContext;
+const latest = await callTool("list_articles", { limit: 5 });`}
+        </pre>
+
         <h2 style={h2}>Discovery</h2>
         <ul>
           <li>
@@ -267,6 +297,12 @@ npx gallery list-topics`}</code>
             <a href="/.well-known/agent-skills/index.json">
               <code style={inlineCode}>/.well-known/agent-skills/index.json</code>
             </a>
+          </li>
+          <li>
+            <a href="/webmcp.json">
+              <code style={inlineCode}>/webmcp.json</code>
+            </a>{" "}
+            — WebMCP manifest
           </li>
         </ul>
 

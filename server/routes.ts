@@ -4233,6 +4233,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  // WebMCP manifest — declarative tool list for the draft Web Model
+  // Context Protocol. Mirrors the runtime registration in
+  // client/src/lib/webmcp.ts so no-JS scanners find the same surface.
+  app.get("/webmcp.json", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendJson(res, {
+      specVersion: "0.1",
+      server: {
+        name: "gallery-magazine",
+        version: "0.1.0",
+        description:
+          "Read-only WebMCP surface for Gallery Magazine (gallery.je). Tools wrap the public /api/* endpoints.",
+        homepage: origin,
+        openapi: `${origin}/api/openapi.json`,
+      },
+      tools: [
+        { name: "list_articles", description: "List the most recently published articles.", url: `${origin}/api/articles?status=published&limit={limit}&offset={offset}`, inputs: [{ name: "limit", type: "integer" }, { name: "offset", type: "integer" }] },
+        { name: "get_article", description: "Fetch a single article by slug.", url: `${origin}/api/articles/by-slug/{slug}`, inputs: [{ name: "slug", type: "string" }] },
+        { name: "list_featured_articles", description: "Articles featured on the homepage.", url: `${origin}/api/articles/featured` },
+        { name: "list_categories", description: "Every editorial category.", url: `${origin}/api/categories` },
+        { name: "list_topics", description: "Every topic hub (tags with 3+ articles).", url: `${origin}/api/topics` },
+        { name: "get_topic", description: "Fetch a topic hub by slug, including its articles.", url: `${origin}/api/topic/{slug}`, inputs: [{ name: "slug", type: "string" }] },
+        { name: "list_authors", description: "Every author with published work.", url: `${origin}/api/authors` },
+        { name: "list_author_directory", description: "Contributor directory with roles and bios.", url: `${origin}/api/authors/directory` },
+        { name: "get_author", description: "Author profile and their published work.", url: `${origin}/api/authors/by-slug/{slug}`, inputs: [{ name: "slug", type: "string" }] },
+        { name: "get_current_issue", description: "The current (most recent) print issue.", url: `${origin}/api/articles/current-issue` },
+      ],
+    });
+  });
+
   // Agent card (growing convention from the agent2agent / A2A protocol
   // and various toolkits). Short JSON describing the agent-readable
   // endpoints a site offers.

@@ -136,6 +136,11 @@ function buildHeadBlock(meta: RouteMeta, origin: string, pathname: string): stri
   // from the head of every page.
   tags.push(`<link rel="alternate" type="application/rss+xml" title="Gallery — latest" href="${attr(origin + "/rss.xml")}" data-ssr="1">`);
 
+  // WebMCP manifest discovery — in-page agents look for this link to
+  // find the tool surface; the runtime module registers the same tools
+  // on navigator.modelContext for live invocation.
+  tags.push(`<link rel="webmcp" href="${attr(origin + "/webmcp.json")}" type="application/json" data-ssr="1">`);
+
   // Open Graph
   tags.push(`<meta property="og:type" content="${attr(type)}" data-ssr="1">`);
   tags.push(`<meta property="og:site_name" content="${attr(SITE_NAME)}" data-ssr="1">`);
@@ -1160,6 +1165,9 @@ function resolveDevelopers(_req: Request, origin: string): RouteMeta {
       `</ul>` +
       `<h2>Rate limits and etiquette</h2>` +
       `<p>No hard per-IP cap, but please: cache aggressively, respect <code>Cache-Control</code> headers, and start large harvests from <code>/sitemap.xml</code> rather than crawling breadth-first. For bulk downstream use, prefer the RSS feed with <code>content:encoded</code> bodies over scraping HTML.</p>` +
+      `<h2>WebMCP (in-page agents)</h2>` +
+      `<p>Browser-side agents can invoke Gallery's API as structured tools via the draft Web Model Context Protocol. Every page registers a tool surface on <code>navigator.modelContext</code>, <code>document.modelContext</code> and <code>window.webmcp</code> once the SPA boots; the declarative manifest is at <a href="/webmcp.json"><code>/webmcp.json</code></a> and discoverable from every page head via <code>&lt;link rel="webmcp"&gt;</code>. Tools: <code>list_articles</code>, <code>get_article</code>, <code>list_featured_articles</code>, <code>list_categories</code>, <code>list_topics</code>, <code>get_topic</code>, <code>list_authors</code>, <code>list_author_directory</code>, <code>get_author</code>, <code>get_current_issue</code>.</p>` +
+      `<pre><code>// in-page agent example\nconst { tools, callTool } = navigator.modelContext;\nconst latest = await callTool("list_articles", { limit: 5 });</code></pre>` +
       `<h2>Discovery</h2>` +
       `<ul>` +
       `<li><a href="/AGENTS.md"><code>/AGENTS.md</code></a> — agent guidance</li>` +
@@ -1167,6 +1175,7 @@ function resolveDevelopers(_req: Request, origin: string): RouteMeta {
       `<li><a href="/.well-known/ard.json"><code>/.well-known/ard.json</code></a> — ARD v0.91</li>` +
       `<li><a href="/.well-known/agent-card.json"><code>/.well-known/agent-card.json</code></a></li>` +
       `<li><a href="/.well-known/agent-skills/index.json"><code>/.well-known/agent-skills/index.json</code></a></li>` +
+      `<li><a href="/webmcp.json"><code>/webmcp.json</code></a> — WebMCP manifest</li>` +
       `</ul>` +
       `<h2>Support</h2>` +
       `<p>Developer or integration questions: <a href="mailto:editorial@gallery.je">editorial@gallery.je</a>. Bug reports on the SDK: via the GitHub repo linked above.</p>`,

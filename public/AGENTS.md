@@ -35,6 +35,7 @@ client can work with content on <https://gallery.je>.
 | `/auth.md` | WorkOS auth.md walkthrough — no credentials needed for public reads |
 | `/developers` | Developer portal — quickstart, endpoint list, SDK + CLI |
 | `/api/openapi.json` | OpenAPI 3.1 service description |
+| `/webmcp.json` | WebMCP manifest — tool list for the draft Web Model Context Protocol. Live surface is also registered on `navigator.modelContext` / `document.modelContext` once the SPA boots. |
 
 ## URL patterns
 
