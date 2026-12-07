@@ -290,8 +290,17 @@ function buildHeadBlock(meta: RouteMeta, origin: string, pathname: string): stri
 
 function injectIntoHead(template: string, metaBlock: string): string {
   let html = template;
-  html = html.replace(/<title>[\s\S]*?<\/title>\s*/i, "");
-  html = html.replace(/<meta\s+name=["']description["'][^>]*>\s*/i, "");
+  // Strip every tag we re-emit from SSR so Googlebot doesn't see two
+  // conflicting signals per property. Previously the Vite shell's
+  // static og:title="Gallery — Jersey's life & style magazine" +
+  // og:type="website" + generic twitter:* tags stayed in the response
+  // alongside the SSR tags, giving Google contradictory metadata and
+  // triggering "Soft 404" verdicts on real article pages.
+  html = html.replace(/<title>[\s\S]*?<\/title>\s*/gi, "");
+  html = html.replace(/<meta\s+name=["']description["'][^>]*>\s*/gi, "");
+  html = html.replace(/<meta\s+property=["']og:[^"']+["'][^>]*>\s*/gi, "");
+  html = html.replace(/<meta\s+name=["']twitter:[^"']+["'][^>]*>\s*/gi, "");
+  html = html.replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, "");
   const injection = `<!-- ssr:seo-start -->\n    ${metaBlock}\n    <!-- ssr:seo-end -->\n  `;
   if (/<\/head>/i.test(html)) {
     html = html.replace(/<\/head>/i, injection + "</head>");
