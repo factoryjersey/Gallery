@@ -411,9 +411,17 @@ export function describeMcpServer(origin: string) {
   return {
     schemaVersion: "0.1",
     name: SERVER_NAME,
+    displayName: "Gallery Magazine",
     version: SERVER_VERSION,
     description:
       "Read-only MCP server for Gallery Magazine (gallery.je). Tools wrap the public editorial catalog — articles, categories, topics, authors, and print issues.",
+    // Icon lets MCP client UIs (Claude, Smithery, agent apps) show a
+    // branded square next to the server name.
+    icon: `${origin}/gallery-logo.png`,
+    icons: [
+      { src: `${origin}/gallery-logo.svg`, type: "image/svg+xml" },
+      { src: `${origin}/gallery-logo.png`, type: "image/png" },
+    ],
     endpoint: `${origin}/mcp`,
     transport: "streamable-http",
     authentication: "none",

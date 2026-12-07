@@ -4331,8 +4331,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // same catalogue is served at /.well-known/ard.json and at
   // /.well-known/ai-catalog.json. Spec requires:
   //   - specVersion string
-  //   - entries[] where each has a urn:air identifier, a mediaType,
-  //     and exactly one of url or data
+  //   - entries[] where each has a urn:air identifier, a displayName,
+  //     a mediaType, and exactly one of url or data
+  // ora.ai's validator keys off `identifier` and `displayName`; we keep
+  // the legacy `id` and `name` aliases so other readers keep working.
   const buildArdCatalog = (origin: string) => ({
     specVersion: "0.91",
     name: "Gallery Magazine content catalog",
@@ -4345,8 +4347,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     },
     entries: [
       {
+        identifier: "urn:air:je.gallery:article",
         id: "urn:air:je.gallery:article",
         type: "content",
+        displayName: "Article",
         name: "Article",
         description: "Feature, interview, review or report. English (en-GB). Primary content type on Gallery.",
         mediaType: "text/html",
@@ -4357,8 +4361,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         index: `${origin}/sitemap.xml`,
       },
       {
+        identifier: "urn:air:je.gallery:category",
         id: "urn:air:je.gallery:category",
         type: "index",
+        displayName: "Category",
         name: "Category",
         description: "Listing of articles filed under a Gallery editorial section (e.g. culture, food, business).",
         mediaType: "text/html",
@@ -4366,8 +4372,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         index: `${origin}/sitemap`,
       },
       {
+        identifier: "urn:air:je.gallery:topic",
         id: "urn:air:je.gallery:topic",
         type: "index",
+        displayName: "Topic hub",
         name: "Topic hub",
         description: "Every subject Gallery has covered — stable URL for an LLM citing 'Gallery's coverage of X'.",
         mediaType: "text/html",
@@ -4375,8 +4383,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         index: `${origin}/topics`,
       },
       {
+        identifier: "urn:air:je.gallery:author",
         id: "urn:air:je.gallery:author",
         type: "profile",
+        displayName: "Author profile",
         name: "Author profile",
         description: "A Gallery writer's bio and complete published back-catalogue.",
         mediaType: "text/html",
@@ -4384,8 +4394,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         index: `${origin}/authors`,
       },
       {
+        identifier: "urn:air:je.gallery:issue",
         id: "urn:air:je.gallery:issue",
         type: "collection",
+        displayName: "Print issue",
         name: "Print issue",
         description: "A Gallery bimonthly print issue by number. Covers 2004-present.",
         mediaType: "text/html",
@@ -4393,8 +4405,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         index: `${origin}/archive`,
       },
       {
+        identifier: "urn:air:je.gallery:home",
         id: "urn:air:je.gallery:home",
         type: "landing",
+        displayName: "Home",
         name: "Home",
         description: "Site home with the latest editorial.",
         mediaType: "text/html",
@@ -4404,32 +4418,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ],
       },
       {
+        identifier: "urn:air:je.gallery:feed",
         id: "urn:air:je.gallery:feed",
         type: "feed",
+        displayName: "RSS (full-content)",
         name: "RSS (full-content)",
         description: "RSS 2.0 of the 50 most recent articles with full content:encoded bodies — ready for an LLM retriever.",
         mediaType: "application/rss+xml",
         url: `${origin}/rss.xml`,
       },
       {
+        identifier: "urn:air:je.gallery:news-sitemap",
         id: "urn:air:je.gallery:news-sitemap",
         type: "index",
+        displayName: "Google News sitemap",
         name: "Google News sitemap",
         description: "Rolling 48-hour window of just-published articles in Google News sitemap format.",
         mediaType: "application/xml",
         url: `${origin}/news-sitemap.xml`,
       },
       {
+        identifier: "urn:air:je.gallery:llms",
         id: "urn:air:je.gallery:llms",
         type: "index",
+        displayName: "LLM index (llms.txt)",
         name: "LLM index (llms.txt)",
         description: "LLM-friendly site index following the llmstxt.org convention.",
         mediaType: "text/plain",
         url: `${origin}/llms.txt`,
       },
       {
+        identifier: "urn:air:je.gallery:mcp",
         id: "urn:air:je.gallery:mcp",
         type: "service",
+        displayName: "MCP server (remote)",
         name: "MCP server (remote)",
         description: "Model Context Protocol server over Streamable HTTP. Stateless, no auth; same tool surface as the npm SDK.",
         mediaType: "application/json",
