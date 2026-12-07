@@ -4269,6 +4269,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     sendJson(res, describeMcpServer(origin));
   });
 
+  // MCP Registry HTTP-based domain verification record. The registry
+  // (registry.modelcontextprotocol.io) fetches this with Accept: text/plain
+  // and a strict no-redirect policy to prove control of gallery.je when
+  // publishing `je.gallery/*` servers. The value is the public-key record,
+  // e.g. "v=MCPv1; k=ed25519; p=<base64>".
+  app.get("/.well-known/mcp-registry-auth", (_req, res) => {
+    const record = process.env.MCP_REGISTRY_AUTH_RECORD?.trim();
+    if (!record) {
+      res.status(404).type("text/plain").send("MCP registry auth record not configured.");
+      return;
+    }
+    res.type("text/plain").set("Cache-Control", "no-store").send(record);
+  });
+
   // WebMCP manifest — declarative tool list for the draft Web Model
   // Context Protocol. Mirrors the runtime registration in
   // client/src/lib/webmcp.ts so no-JS scanners find the same surface.

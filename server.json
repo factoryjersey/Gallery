@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "name": "je.gallery/gallery-magazine",
+  "title": "Gallery Magazine",
+  "description": "Read-only tools for Gallery Magazine's editorial catalog — articles, topics, authors, print issues.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/factoryjersey/Gallery",
+    "source": "github"
+  },
+  "websiteUrl": "https://gallery.je",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://gallery.je/mcp"
+    }
+  ]
+}
