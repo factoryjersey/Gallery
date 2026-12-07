@@ -9,7 +9,6 @@
 // there's no session table to keep, which suits a read-only catalog.
 
 import type { Request, Response } from "express";
-import { randomUUID } from "crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -370,8 +369,14 @@ function buildServer(): McpServer {
 export async function handleMcpRequest(req: Request, res: Response): Promise<void> {
   try {
     const server = buildServer();
+    // Stateless mode (sessionIdGenerator: undefined) — no Mcp-Session-Id
+    // header is returned and no session validation runs. Every POST is
+    // self-contained, matching how we spin up a fresh server per request.
+    // If we emitted a session ID, spec-compliant clients would reuse it on
+    // follow-up requests and hit "Server not initialized" because the next
+    // POST gets a brand-new transport with no memory of that session.
     const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: () => randomUUID(),
+      sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
 
