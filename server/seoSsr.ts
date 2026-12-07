@@ -109,8 +109,120 @@ export interface RouteMeta {
   authorName?: string;
   authorSlug?: string;
   section?: string;
+  sectionSlug?: string;
   tags?: string[];
   mdAlternate?: string; // URL of the markdown twin, when available
+  /** Skip the site-wide header + footer nav chrome. Only true for
+   *  admin pages, which are noindex anyway. */
+  skipChrome?: boolean;
+}
+
+// ---------- site-wide SSR nav chrome ----------
+//
+// Googlebot and most AI crawlers discover URLs by following `<a href>`
+// in the raw HTML they first receive. Without a real HTML header +
+// footer linking every category / topic / author hub, a small-authority
+// domain's crawl budget stops at the handful of article links on the
+// homepage and never finds the 3,900+ articles in sitemap.xml. This
+// block builds that nav once (cached) and is wrapped around every
+// SSR'd page body in sendHtml below.
+
+const PRIMARY_SLUGS = ["people", "fashion", "appetite-1", "culture", "travel-1", "interiors", "business", "events"];
+
+type NavCategory = { name: string; slug: string };
+
+let navCache: { builtAt: number; primary: NavCategory[]; secondary: NavCategory[] } | null = null;
+const NAV_TTL_MS = 5 * 60 * 1000;
+
+async function getNavCategories(): Promise<{ primary: NavCategory[]; secondary: NavCategory[] }> {
+  if (navCache && Date.now() - navCache.builtAt < NAV_TTL_MS) {
+    return { primary: navCache.primary, secondary: navCache.secondary };
+  }
+  try {
+    const all = await storage.getAllCategories();
+    const live: NavCategory[] = (all || [])
+      .filter((c: any) => c && c.slug && c.name)
+      .map((c: any) => ({ name: c.name, slug: c.slug }));
+    const primary = PRIMARY_SLUGS
+      .map((slug) => live.find((c) => c.slug === slug))
+      .filter((c): c is NavCategory => !!c);
+    const secondary = live
+      .filter((c) => !PRIMARY_SLUGS.includes(c.slug))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    navCache = { builtAt: Date.now(), primary, secondary };
+    return { primary, secondary };
+  } catch (err) {
+    console.error(`[seo-ssr] nav category fetch failed: ${(err as any)?.message || err}`);
+    return { primary: [], secondary: [] };
+  }
+}
+
+async function buildSiteChrome(): Promise<{ header: string; footer: string }> {
+  const { primary, secondary } = await getNavCategories();
+
+  const primaryLinks = primary
+    .map((c) => `<li><a href="/category/${esc(c.slug)}">${esc(c.name)}</a></li>`)
+    .join("");
+  const secondaryLinks = secondary
+    .map((c) => `<li><a href="/category/${esc(c.slug)}">${esc(c.name)}</a></li>`)
+    .join("");
+
+  const header =
+    `<header data-ssr-chrome="1" style="border-bottom:1px solid #ddd;padding:16px 20px;margin-bottom:24px">` +
+    `<p style="margin:0 0 8px"><a href="/" style="font-family:Georgia,serif;font-weight:bold;text-decoration:none;color:#111">Gallery — Jersey's life &amp; style magazine</a></p>` +
+    `<nav aria-label="Primary">` +
+    `<ul style="list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase">` +
+    primaryLinks +
+    `<li><a href="/current-issue">Current Issue</a></li>` +
+    `<li><a href="/archive">Archive</a></li>` +
+    `<li><a href="/topics">Topics</a></li>` +
+    `<li><a href="/authors">Contributors</a></li>` +
+    `</ul>` +
+    (secondaryLinks
+      ? `<details style="margin-top:8px"><summary style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#888;cursor:pointer">More sections</summary>` +
+        `<ul style="list-style:none;padding:0;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:12px;font-size:12px">` +
+        secondaryLinks +
+        `</ul></details>`
+      : "") +
+    `</nav>` +
+    `</header>`;
+
+  const footer =
+    `<footer data-ssr-chrome="1" style="border-top:1px solid #ddd;margin-top:48px;padding:24px 20px;font-size:13px;color:#555">` +
+    `<nav aria-label="Footer: about">` +
+    `<p style="margin:0 0 4px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#888">About Gallery</p>` +
+    `<ul style="list-style:none;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:12px">` +
+    `<li><a href="/about">About</a></li>` +
+    `<li><a href="/contact">Contact</a></li>` +
+    `<li><a href="/masthead">Masthead</a></li>` +
+    `<li><a href="/editorial-standards">Editorial standards</a></li>` +
+    `<li><a href="/corrections">Corrections</a></li>` +
+    `<li><a href="/media-pack">Media pack</a></li>` +
+    `</ul>` +
+    `</nav>` +
+    `<nav aria-label="Footer: policies">` +
+    `<p style="margin:0 0 4px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#888">Policies</p>` +
+    `<ul style="list-style:none;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:12px">` +
+    `<li><a href="/privacy">Privacy</a></li>` +
+    `<li><a href="/terms">Terms</a></li>` +
+    `<li><a href="/cookies">Cookies</a></li>` +
+    `</ul>` +
+    `</nav>` +
+    `<nav aria-label="Footer: machine-readable">` +
+    `<p style="margin:0 0 4px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#888">For developers &amp; agents</p>` +
+    `<ul style="list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:12px">` +
+    `<li><a href="/developers">Developers</a></li>` +
+    `<li><a href="/sitemap">Sitemap</a></li>` +
+    `<li><a href="/sitemap.xml">XML sitemap</a></li>` +
+    `<li><a href="/rss.xml">RSS</a></li>` +
+    `<li><a href="/llms.txt">llms.txt</a></li>` +
+    `<li><a href="/AGENTS.md">AGENTS.md</a></li>` +
+    `</ul>` +
+    `</nav>` +
+    `<p style="margin:16px 0 0;color:#888;font-size:12px">© Factory Publishing Ltd · Jersey, Channel Islands · In print since 2004.</p>` +
+    `</footer>`;
+
+  return { header, footer };
 }
 
 // ---------- head block builder ----------
@@ -189,15 +301,21 @@ function injectIntoHead(template: string, metaBlock: string): string {
   return html;
 }
 
-function injectIntoBody(template: string, bodyHtml: string): string {
-  if (!bodyHtml) return template;
+function injectIntoBody(
+  template: string,
+  bodyHtml: string,
+  chrome?: { header: string; footer: string },
+): string {
+  if (!bodyHtml && !chrome) return template;
   // Replace the empty <div id="root"></div> with one carrying content.
   // React's createRoot().render() replaces the children on mount, so
   // this is only visible to crawlers + the first ~100ms before React
   // paints.
+  const header = chrome?.header || "";
+  const footer = chrome?.footer || "";
   return template.replace(
     /<div id="root">\s*<\/div>/i,
-    `<div id="root"><div data-ssr-fallback="1" style="font-family:Georgia,serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6;color:#333">${bodyHtml}</div></div>`,
+    `<div id="root"><div data-ssr-fallback="1" style="font-family:Georgia,serif;max-width:1040px;margin:0 auto;padding:0 20px;line-height:1.6;color:#333">${header}<main style="max-width:760px;margin:0 auto">${bodyHtml}</main>${footer}</div></div>`,
   );
 }
 
@@ -373,7 +491,10 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
   const authorName = article.author?.name || undefined;
   const authorSlug = article.author?.slug || undefined;
   const section = article.category?.name || undefined;
-  const tagNames = (article.tags || []).map((t: any) => t?.name).filter(Boolean) as string[];
+  const tagList = (article.tags || [])
+    .filter((t: any) => t && t.name && t.slug)
+    .map((t: any) => ({ name: t.name as string, slug: t.slug as string }));
+  const tagNames = tagList.map((t) => t.name);
   const rawDesc = article.excerpt && article.excerpt.trim()
     ? article.excerpt
     : stripHtml(article.content || "");
@@ -421,11 +542,38 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
   breadcrumbTrail.push({ name: article.title, url: canonical });
   const breadcrumbLd = buildBreadcrumbLd(origin, breadcrumbTrail);
 
-  const byline = authorName ? `By ${esc(authorName)}` : "";
+  const bylineHtml = authorName
+    ? (authorSlug
+      ? `By <a href="/author/${esc(authorSlug)}">${esc(authorName)}</a>`
+      : `By ${esc(authorName)}`)
+    : "";
   const dateLine = published
     ? new Date(published).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" })
     : "";
   const standfirst = article.excerpt ? `<p><em>${esc(article.excerpt)}</em></p>` : "";
+  const sectionSlug = article.category?.slug;
+  const sectionHtml = section
+    ? (sectionSlug
+      ? `<a href="/category/${esc(sectionSlug)}">${esc(section)}</a>`
+      : esc(section))
+    : "Article";
+  const breadcrumbNav =
+    `<nav aria-label="Breadcrumb" style="font-size:12px;color:#888;letter-spacing:.1em;text-transform:uppercase;margin-bottom:16px">` +
+    `<a href="/">Home</a>` +
+    (sectionSlug && section ? ` / <a href="/category/${esc(sectionSlug)}">${esc(section)}</a>` : "") +
+    ` / <strong>${esc(article.title)}</strong>` +
+    `</nav>`;
+  // Tag links so each article seeds inbound discovery for every topic
+  // hub. Topics index only surfaces tags with 3+ articles, but a tag
+  // with one article still deserves a crawlable link so Google can
+  // find the hub when a second article is added later.
+  const tagLinksHtml = tagList.length
+    ? `<p style="margin:16px 0 0;font-size:12px;letter-spacing:.05em"><span style="color:#888">Topics: </span>` +
+      tagList
+        .map((t) => `<a href="/topic/${esc(t.slug)}" style="margin-right:8px">${esc(t.name)}</a>`)
+        .join("") +
+      `</p>`
+    : "";
   // Related articles — fetched here so crawlers that don't execute JS
   // still see the deeper link trail from every article. Reader-facing
   // related-articles widget renders client-side via <RelatedArticles>;
@@ -441,12 +589,14 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
     : "";
 
   const bodyHtml =
+    breadcrumbNav +
     `<article>` +
-    `<header><p style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#888">${section ? esc(section) : "Article"}</p>` +
+    `<header><p style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#888">${sectionHtml}</p>` +
     `<h1>${esc(article.title)}</h1>` +
-    `<p style="color:#666">${byline}${byline && dateLine ? " · " : ""}${dateLine}</p></header>` +
+    `<p style="color:#666">${bylineHtml}${bylineHtml && dateLine ? " · " : ""}${dateLine}</p></header>` +
     standfirst +
     (article.content || "") +
+    tagLinksHtml +
     relatedHtml +
     `</article>`;
 
@@ -1260,6 +1410,7 @@ function resolveAdmin(_req: Request, _origin: string): RouteMeta {
     description: "Gallery Magazine admin.",
     bodyHtml: `<p>Loading admin…</p>`,
     type: "website",
+    skipChrome: true,
     // noindex hint handled below via a special head insertion
   };
 }
@@ -1335,7 +1486,10 @@ async function sendHtml(
     head += `\n    <meta name="robots" content="noindex,nofollow" data-ssr="1">`;
   }
   template = injectIntoHead(template, head);
-  if (meta.bodyHtml) template = injectIntoBody(template, meta.bodyHtml);
+  if (meta.bodyHtml) {
+    const chrome = meta.skipChrome ? undefined : await buildSiteChrome();
+    template = injectIntoBody(template, meta.bodyHtml, chrome);
+  }
   if (mode === "dev" && vite) {
     template = await vite.transformIndexHtml(req.originalUrl, template);
   }
