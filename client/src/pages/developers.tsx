@@ -70,7 +70,7 @@ export default function Developers() {
               margin: 0,
             }}
           >
-            Developers
+            Developer API &amp; MCP
           </h1>
         </div>
       </div>

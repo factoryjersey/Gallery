@@ -1303,12 +1303,14 @@ function resolveMediaPack(_req: Request, _origin: string): RouteMeta {
 
 function resolveDevelopers(_req: Request, origin: string): RouteMeta {
   return {
-    title: "Developers — Gallery Magazine",
+    title: "Gallery Magazine API, MCP server & SDK — Developer docs",
     description:
-      "Public JSON API for Gallery — Jersey's life and style magazine. Read-only, no authentication, full OpenAPI spec and an npm SDK + CLI.",
+      "Public developer API, remote MCP server and npm SDK for Gallery Magazine (gallery.je). Read-only JSON, OpenAPI 3.1 spec, Model Context Protocol endpoint, WebMCP, agent-ready discovery documents — all free, no auth, no sign-up.",
+    keywords:
+      "Gallery Magazine API, Gallery Magazine developers, Gallery Magazine MCP, Gallery MCP server, Jersey magazine API, gallery.je API, gallery-magazine SDK, Model Context Protocol magazine, agent-ready news API",
     bodyHtml:
-      `<h1>Developers</h1>` +
-      `<p>Gallery exposes a public, read-only JSON API covering every published article, author, category, topic and print issue since 2004. No authentication, no rate caps beyond "be a good citizen", no sign-up. Pick any endpoint and start fetching.</p>` +
+      `<h1>Gallery Magazine API, MCP server &amp; developer tools</h1>` +
+      `<p>Gallery exposes a public, read-only JSON API covering every published article, author, category, topic and print issue since 2004, plus a remote Model Context Protocol (MCP) server, a WebMCP tool surface, and an npm SDK with a CLI. No authentication, no rate caps beyond "be a good citizen", no sign-up. Pick any endpoint and start fetching.</p>` +
       `<h2>Quickstart</h2>` +
       `<pre><code>curl ${origin}/api/articles?limit=5</code></pre>` +
       `<p>Every endpoint returns JSON. The full endpoint catalogue is in machine-readable form at <a href="/.well-known/api-catalog"><code>/.well-known/api-catalog</code></a> (RFC 9727 linkset) and the service description is at <a href="/api/openapi.json"><code>/api/openapi.json</code></a> (OpenAPI 3.1).</p>` +
