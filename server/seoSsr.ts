@@ -45,6 +45,13 @@ const DEFAULT_LOGO = "/gallery-logo.png";
 const DEFAULT_OG_IMAGE = "/gallery-logo.png";
 const DESC_LIMIT = 220;
 
+// Main product terms the brand should rank for when paired with the
+// "Gallery" name. Used for both <meta name="keywords"> on the homepage
+// and the schema.org Organization `keywords` field. Keep these terms
+// ones we actually realistically compete for on Google.
+const HOMEPAGE_KEYWORDS =
+  "magazine, Jersey magazine, Channel Islands magazine, lifestyle magazine, Jersey lifestyle, Jersey news";
+
 // ---------- small HTML / JSON escaping helpers ----------
 
 /** HTML-attribute-safe string. */
@@ -112,6 +119,11 @@ export interface RouteMeta {
   sectionSlug?: string;
   tags?: string[];
   mdAlternate?: string; // URL of the markdown twin, when available
+  /** Comma-separated keyword string. Rendered as <meta name="keywords">.
+   *  Ora's brand-discoverability check reads this to synthesize
+   *  "<brand> + <product term>" Google queries; declaring any main
+   *  product terms here is what makes the brand name check pass. */
+  keywords?: string;
   /** Skip the site-wide header + footer nav chrome. Only true for
    *  admin pages, which are noindex anyway. */
   skipChrome?: boolean;
@@ -237,6 +249,7 @@ function buildHeadBlock(meta: RouteMeta, origin: string, pathname: string): stri
   const tags: string[] = [];
   tags.push(`<title>${attr(title)}</title>`);
   if (desc) tags.push(`<meta name="description" content="${attr(desc)}" data-ssr="1">`);
+  if (meta.keywords) tags.push(`<meta name="keywords" content="${attr(meta.keywords)}" data-ssr="1">`);
   tags.push(`<link rel="canonical" href="${attr(url)}" data-ssr="1">`);
   if (meta.mdAlternate) {
     tags.push(
@@ -354,6 +367,11 @@ export function buildOrganizationLd(origin: string): object {
     logo: { "@type": "ImageObject", url: `${origin}${DEFAULT_LOGO}` },
     description:
       "Jersey's life and style magazine — in print since 2004. Features, fashion, culture, events, paparazzi and business from the Channel Islands.",
+    // Product terms the brand should rank for when paired with "Gallery".
+    // Ora's brand-discoverability check reads the keywords here (and the
+    // <meta name="keywords"> on the homepage) to form "<brand> + <term>"
+    // Google queries, then checks whether the domain is in the top 10.
+    keywords: HOMEPAGE_KEYWORDS,
     foundingDate: "2004",
     areaServed: { "@type": "AdministrativeArea", name: "Jersey, Channel Islands" },
     contactPoint: {
@@ -451,6 +469,7 @@ async function resolveHome(_req: Request, origin: string): Promise<RouteMeta> {
     title: "Gallery — Jersey's life & style magazine",
     description:
       "Jersey's life and style magazine. In print since 2004. Features, fashion, culture, events, paparazzi and business from the Channel Islands.",
+    keywords: HOMEPAGE_KEYWORDS,
     jsonLd: [buildOrganizationLd(origin), buildWebSiteLd(origin)],
     bodyHtml,
     mdAlternate: `${origin}/index.md`,
