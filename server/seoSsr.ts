@@ -1165,6 +1165,10 @@ function resolveDevelopers(_req: Request, origin: string): RouteMeta {
       `</ul>` +
       `<h2>Rate limits and etiquette</h2>` +
       `<p>No hard per-IP cap, but please: cache aggressively, respect <code>Cache-Control</code> headers, and start large harvests from <code>/sitemap.xml</code> rather than crawling breadth-first. For bulk downstream use, prefer the RSS feed with <code>content:encoded</code> bodies over scraping HTML.</p>` +
+      `<h2>Model Context Protocol (remote agents)</h2>` +
+      `<p>Gallery runs a public remote MCP server at <a href="/mcp"><code>POST ${origin}/mcp</code></a> using the Streamable HTTP transport. Stateless, no auth. Discovery document at <a href="/.well-known/mcp"><code>/.well-known/mcp</code></a>. From Claude Desktop or an SDK:</p>` +
+      `<pre><code>{\n  "mcpServers": {\n    "gallery": {\n      "command": "npx",\n      "args": ["-y", "mcp-remote", "${origin}/mcp"]\n    }\n  }\n}</code></pre>` +
+      `<p>The server exposes the same ten tools as the WebMCP surface and the npm SDK — <code>list_articles</code>, <code>get_article</code>, <code>list_topics</code>, <code>get_topic</code>, and friends.</p>` +
       `<h2>WebMCP (in-page agents)</h2>` +
       `<p>Browser-side agents can invoke Gallery's API as structured tools via the draft Web Model Context Protocol. Every page registers a tool surface on <code>navigator.modelContext</code>, <code>document.modelContext</code> and <code>window.webmcp</code> once the SPA boots; the declarative manifest is at <a href="/webmcp.json"><code>/webmcp.json</code></a> and discoverable from every page head via <code>&lt;link rel="webmcp"&gt;</code>. Tools: <code>list_articles</code>, <code>get_article</code>, <code>list_featured_articles</code>, <code>list_categories</code>, <code>list_topics</code>, <code>get_topic</code>, <code>list_authors</code>, <code>list_author_directory</code>, <code>get_author</code>, <code>get_current_issue</code>.</p>` +
       `<pre><code>// in-page agent example\nconst { tools, callTool } = navigator.modelContext;\nconst latest = await callTool("list_articles", { limit: 5 });</code></pre>` +
@@ -1176,6 +1180,7 @@ function resolveDevelopers(_req: Request, origin: string): RouteMeta {
       `<li><a href="/.well-known/agent-card.json"><code>/.well-known/agent-card.json</code></a></li>` +
       `<li><a href="/.well-known/agent-skills/index.json"><code>/.well-known/agent-skills/index.json</code></a></li>` +
       `<li><a href="/webmcp.json"><code>/webmcp.json</code></a> — WebMCP manifest</li>` +
+      `<li><a href="/.well-known/mcp"><code>/.well-known/mcp</code></a> — remote MCP server discovery</li>` +
       `</ul>` +
       `<h2>Support</h2>` +
       `<p>Developer or integration questions: <a href="mailto:editorial@gallery.je">editorial@gallery.je</a>. Bug reports on the SDK: via the GitHub repo linked above.</p>`,

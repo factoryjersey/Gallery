@@ -23,6 +23,7 @@ import {
 } from "./featureImport";
 import { getSitemapData, renderSitemapXml, renderRobotsTxt, renderNewsSitemapXml, renderSchemaMapXml, type NewsSitemapArticle } from "./sitemap";
 import { generateExcerpt } from "./aiExcerpt";
+import { handleMcpRequest, describeMcpServer } from "./mcp";
 import { ingestPdf } from "./pdfIngest";
 import { extractImagesFromPageRange } from "./pdfImages";
 import { ListObjectsV2Command, DeleteObjectsCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
@@ -4233,6 +4234,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  // Remote Model Context Protocol endpoint. Streamable HTTP transport,
+  // stateless (fresh server + transport per request). Agents POST
+  // JSON-RPC 2.0 messages here; GET/DELETE are rejected because we
+  // don't keep per-session state. See server/mcp.ts for the tool
+  // catalog.
+  app.post("/mcp", handleMcpRequest);
+  app.get("/mcp", (_req, res) => {
+    res.status(405).json({
+      jsonrpc: "2.0",
+      error: {
+        code: -32000,
+        message: "Method not allowed. Use POST with a JSON-RPC 2.0 request body. The server runs stateless — no SSE stream or session is held open.",
+      },
+      id: null,
+    });
+  });
+  app.delete("/mcp", (_req, res) => {
+    res.status(405).json({
+      jsonrpc: "2.0",
+      error: { code: -32000, message: "Method not allowed." },
+      id: null,
+    });
+  });
+
+  // MCP discovery document — static JSON about the /mcp endpoint so
+  // scanners can find the server before speaking the wire protocol.
+  app.get("/.well-known/mcp", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendJson(res, describeMcpServer(origin));
+  });
+  app.get("/.well-known/mcp.json", (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    sendJson(res, describeMcpServer(origin));
+  });
+
   // WebMCP manifest — declarative tool list for the draft Web Model
   // Context Protocol. Mirrors the runtime registration in
   // client/src/lib/webmcp.ts so no-JS scanners find the same surface.
@@ -4391,6 +4427,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         mediaType: "text/plain",
         url: `${origin}/llms.txt`,
       },
+      {
+        id: "urn:air:je.gallery:mcp",
+        type: "service",
+        name: "MCP server (remote)",
+        description: "Model Context Protocol server over Streamable HTTP. Stateless, no auth; same tool surface as the npm SDK.",
+        mediaType: "application/json",
+        url: `${origin}/mcp`,
+        alternates: [
+          { mediaType: "application/json", url: `${origin}/.well-known/mcp`, rel: "describedby" },
+        ],
+      },
     ],
     guidance: {
       citation: "Link to canonical article URL and attribute to the named author.",
@@ -4453,6 +4500,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
               ]),
               item(`${origin}/api/subscribers`, "Newsletter subscribe (POST)", [
                 { rel: "self", href: `${origin}/api/subscribers`, type: "application/json" },
+              ]),
+              item(`${origin}/mcp`, "Model Context Protocol server (Streamable HTTP)", [
+                { rel: "self", href: `${origin}/mcp`, type: "application/json", title: "POST JSON-RPC 2.0 requests" },
+                { rel: "describedby", href: `${origin}/.well-known/mcp`, type: "application/json" },
               ]),
             ],
           },

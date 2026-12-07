@@ -36,6 +36,8 @@ client can work with content on <https://gallery.je>.
 | `/developers` | Developer portal — quickstart, endpoint list, SDK + CLI |
 | `/api/openapi.json` | OpenAPI 3.1 service description |
 | `/webmcp.json` | WebMCP manifest — tool list for the draft Web Model Context Protocol. Live surface is also registered on `navigator.modelContext` / `document.modelContext` once the SPA boots. |
+| `/mcp` | Remote **Model Context Protocol** server (Streamable HTTP transport). POST JSON-RPC 2.0 requests here. Stateless, no auth. Same tool surface as the WebMCP module and the npm SDK. |
+| `/.well-known/mcp` | MCP discovery document — static description of the `/mcp` server. |
 
 ## URL patterns
 

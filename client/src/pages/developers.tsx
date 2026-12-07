@@ -238,6 +238,37 @@ npx gallery list-topics`}</code>
           scraping HTML.
         </p>
 
+        <h2 style={h2}>Model Context Protocol (remote agents)</h2>
+        <p>
+          Gallery runs a public remote MCP server at{" "}
+          <a href="/mcp">
+            <code style={inlineCode}>POST https://gallery.je/mcp</code>
+          </a>{" "}
+          using the Streamable HTTP transport. Stateless, no auth. Discovery
+          document at{" "}
+          <a href="/.well-known/mcp">
+            <code style={inlineCode}>/.well-known/mcp</code>
+          </a>
+          . From Claude Desktop or any MCP client:
+        </p>
+        <pre style={code}>
+          {`{
+  "mcpServers": {
+    "gallery": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://gallery.je/mcp"]
+    }
+  }
+}`}
+        </pre>
+        <p>
+          The server exposes the same ten tools as the WebMCP surface and the
+          npm SDK — <code style={inlineCode}>list_articles</code>,{" "}
+          <code style={inlineCode}>get_article</code>,{" "}
+          <code style={inlineCode}>list_topics</code>,{" "}
+          <code style={inlineCode}>get_topic</code>, and friends.
+        </p>
+
         <h2 style={h2}>WebMCP (in-page agents)</h2>
         <p>
           Browser-side agents can invoke Gallery's API as structured tools via
@@ -303,6 +334,12 @@ const latest = await callTool("list_articles", { limit: 5 });`}
               <code style={inlineCode}>/webmcp.json</code>
             </a>{" "}
             — WebMCP manifest
+          </li>
+          <li>
+            <a href="/.well-known/mcp">
+              <code style={inlineCode}>/.well-known/mcp</code>
+            </a>{" "}
+            — remote MCP server discovery
           </li>
         </ul>
 
