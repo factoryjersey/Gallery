@@ -292,6 +292,15 @@ export function renderSitemapXml(data: SitemapData): string {
 
 export function renderRobotsTxt(origin: string): string {
   const base = origin.replace(/\/$/, "");
+  // The read API (/api/articles/*, /api/categories, /api/authors, …) is
+  // what the React SPA calls client-side to render every article page.
+  // When robots.txt disallows /api/, Googlebot's render engine refuses
+  // those fetches, React's useQuery sees an error, the Article
+  // component renders its "Article Not Found" fallback state — and
+  // Google marks every article page as Soft 404. Confirmed via Search
+  // Console URL Inspection → Live Test → Screenshot on 2026-12-07.
+  // Fix: only disallow the admin surface; the rest of /api/ is public,
+  // read-only, documented at /openapi.json, and needed for rendering.
   return [
     "# Gallery — Jersey's life & style magazine",
     "# https://gallery.je",
@@ -299,7 +308,7 @@ export function renderRobotsTxt(origin: string): string {
     "User-agent: *",
     "Allow: /",
     "Disallow: /admin",
-    "Disallow: /api/",
+    "Disallow: /api/admin/",
     "",
     "# Be explicit for the big AI crawlers that Gallery content is",
     "# fair to read + cite. They each still respect their own opt-outs",
@@ -307,27 +316,27 @@ export function renderRobotsTxt(origin: string): string {
     "User-agent: GPTBot",
     "Allow: /",
     "Disallow: /admin",
-    "Disallow: /api/",
+    "Disallow: /api/admin/",
     "",
     "User-agent: ClaudeBot",
     "Allow: /",
     "Disallow: /admin",
-    "Disallow: /api/",
+    "Disallow: /api/admin/",
     "",
     "User-agent: PerplexityBot",
     "Allow: /",
     "Disallow: /admin",
-    "Disallow: /api/",
+    "Disallow: /api/admin/",
     "",
     "User-agent: Google-Extended",
     "Allow: /",
     "Disallow: /admin",
-    "Disallow: /api/",
+    "Disallow: /api/admin/",
     "",
     "User-agent: Applebot-Extended",
     "Allow: /",
     "Disallow: /admin",
-    "Disallow: /api/",
+    "Disallow: /api/admin/",
     "",
     `Sitemap: ${base}/sitemap.xml`,
     `Sitemap: ${base}/news-sitemap.xml`,
