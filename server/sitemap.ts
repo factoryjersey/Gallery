@@ -314,31 +314,32 @@ export function renderRobotsTxt(origin: string): string {
     "# Be explicit for the big AI crawlers that Gallery content is",
     "# fair to read + cite. They each still respect their own opt-outs",
     "# in their own dashboards; this is informational.",
-    "User-agent: GPTBot",
-    "Allow: /",
-    "Disallow: /admin",
-    "Disallow: /api/admin/",
-    "",
-    "User-agent: ClaudeBot",
-    "Allow: /",
-    "Disallow: /admin",
-    "Disallow: /api/admin/",
-    "",
-    "User-agent: PerplexityBot",
-    "Allow: /",
-    "Disallow: /admin",
-    "Disallow: /api/admin/",
-    "",
-    "User-agent: Google-Extended",
-    "Allow: /",
-    "Disallow: /admin",
-    "Disallow: /api/admin/",
-    "",
-    "User-agent: Applebot-Extended",
-    "Allow: /",
-    "Disallow: /admin",
-    "Disallow: /api/admin/",
-    "",
+    ...[
+      // Training / ingestion crawlers
+      "GPTBot",              // OpenAI — training
+      "Google-Extended",     // Google — Gemini/Vertex training
+      "ClaudeBot",           // Anthropic — training
+      "anthropic-ai",        // Anthropic — legacy name, still seen
+      "Applebot-Extended",   // Apple Intelligence — training
+      "CCBot",               // Common Crawl — feeds many AI datasets
+      "Bytespider",          // ByteDance — Doubao, Kimi, TikTok AI
+      "Amazonbot",           // Amazon — Alexa/Q Business
+      "cohere-ai",           // Cohere
+      "meta-externalagent",  // Meta AI
+      // Search / retrieval crawlers (user-triggered answers)
+      "PerplexityBot",       // Perplexity search/answers
+      "OAI-SearchBot",       // OpenAI SearchGPT / ChatGPT search
+      "ChatGPT-User",        // ChatGPT fetching a URL on user request
+      "Claude-User",         // Claude fetching a URL on user request
+      "DuckAssistBot",       // DuckDuckGo AI answers
+      "MistralAI-User",      // Mistral Le Chat
+    ].flatMap((ua) => [
+      `User-agent: ${ua}`,
+      "Allow: /",
+      "Disallow: /admin",
+      "Disallow: /api/admin/",
+      "",
+    ]),
     `Sitemap: ${base}/sitemap.xml`,
     `Sitemap: ${base}/news-sitemap.xml`,
     // NLWeb Schema Feeds: points agents at the structured-data feeds

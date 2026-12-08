@@ -617,14 +617,41 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
       `</footer>`
     : "";
 
+  // Featured image at the top — helps crawlers (and AI retrievers) see
+  // the hero image without executing JS, and gives thin-text articles
+  // (event photo galleries, image-first posts) a real body in SSR.
+  const featuredFigureHtml = article.featuredImage
+    ? `<figure><img src="${esc(article.featuredImage)}" alt="${esc(article.title)}" loading="eager"></figure>`
+    : "";
+  // Gallery grid — Gallery's events / photo-coverage articles store
+  // their body in galleryImages JSON rather than article.content. The
+  // client-side React gallery renders these; SSR emits plain <img>
+  // elements so no-JS crawlers see the actual content, not an empty
+  // <article>. Alt text defaults to the caption, then to the headline.
+  const galleryImages = Array.isArray(article.galleryImages) ? article.galleryImages : [];
+  const galleryHtml = galleryImages.length
+    ? `<section aria-label="Gallery">` +
+      galleryImages
+        .filter((g: any) => g && typeof g.url === "string" && /^https?:\/\//i.test(g.url))
+        .map((g: any) => {
+          const alt = (g.caption && String(g.caption).trim()) || article.title;
+          const caption = g.caption ? `<figcaption>${esc(String(g.caption))}</figcaption>` : "";
+          return `<figure><img src="${esc(g.url)}" alt="${esc(alt)}" loading="lazy">${caption}</figure>`;
+        })
+        .join("") +
+      `</section>`
+    : "";
+
   const bodyHtml =
     breadcrumbNav +
     `<article>` +
     `<header><p style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#888">${sectionHtml}</p>` +
     `<h1>${esc(article.title)}</h1>` +
     `<p style="color:#666">${bylineHtml}${bylineHtml && dateLine ? " · " : ""}${dateLine}</p></header>` +
+    featuredFigureHtml +
     standfirst +
     (article.content || "") +
+    galleryHtml +
     tagLinksHtml +
     relatedHtml +
     `</article>`;
