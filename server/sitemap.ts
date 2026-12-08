@@ -218,9 +218,9 @@ export function renderSitemapXml(data: SitemapData): string {
 
   // Article URL entry with embedded <image:image> children. Google
   // Images uses these to discover + rank images independent of the
-  // page crawl. Absolute image URLs pass through; we don't resolve
-  // relative paths because every Gallery image is hosted on R2 and
-  // already absolute.
+  // page crawl. Only absolute http(s) URLs are emitted — Elementor-era
+  // WordPress content sometimes carries relative paths like
+  // "foo-web-resources/image/bar.jpg" that would fail sitemap validation.
   const articleUrl = (a: SitemapArticle) => {
     const parts = [
       `<loc>${escapeXml(data.base + "/article/" + a.slug)}</loc>`,
@@ -231,6 +231,7 @@ export function renderSitemapXml(data: SitemapData): string {
     // Cap at 1000 images per URL (Google's limit). In practice no
     // Gallery article has more than ~60, so this is just defensive.
     for (const img of a.images.slice(0, 1000)) {
+      if (!/^https?:\/\//i.test(img)) continue;
       parts.push(`<image:image><image:loc>${escapeXml(img)}</image:loc></image:image>`);
     }
     return `  <url>${parts.join("")}</url>`;
