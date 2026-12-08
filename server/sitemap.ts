@@ -359,38 +359,42 @@ export function renderRobotsTxt(origin: string): string {
   ].join("\n");
 }
 
-// NLWeb Schema Feeds XML — lists the structured-data feeds this site
+// Schema Feeds XML — lists the structured-data feeds this site
 // publishes. Points at the full-content RSS (NewsArticle entities), the
 // XML sitemap (image: children = ImageObject), and the ARD catalog.
+// Uses sitemap <urlset> root per the Schema Feeds spec, with the feed
+// metadata under a sub-namespace so scanners that validate against the
+// sitemap schema still accept the file.
 export function renderSchemaMapXml(origin: string): string {
   const base = origin.replace(/\/$/, "");
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<schemafeeds xmlns="http://schema.org/">',
-    `  <feed>`,
-    `    <url>${base}/rss.xml</url>`,
-    `    <format>application/rss+xml</format>`,
-    `    <entity>NewsArticle</entity>`,
-    `    <description>Full-content RSS of recent Gallery articles.</description>`,
-    `  </feed>`,
-    `  <feed>`,
-    `    <url>${base}/sitemap.xml</url>`,
-    `    <format>application/xml</format>`,
-    `    <entity>WebPage</entity>`,
-    `    <description>XML sitemap with image: children.</description>`,
-    `  </feed>`,
-    `  <feed>`,
-    `    <url>${base}/news-sitemap.xml</url>`,
-    `    <format>application/xml</format>`,
-    `    <entity>NewsArticle</entity>`,
-    `    <description>Google News sitemap — 48-hour rolling window.</description>`,
-    `  </feed>`,
-    `  <feed>`,
-    `    <url>${base}/.well-known/ard.json</url>`,
-    `    <format>application/json</format>`,
-    `    <entity>Dataset</entity>`,
-    `    <description>Agent Resource Document (ARD v0.91) — entity catalog.</description>`,
-    `  </feed>`,
-    '</schemafeeds>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+    '        xmlns:sf="https://schemafeeds.org/ns/0.1">',
+    `  <url>`,
+    `    <loc>${base}/rss.xml</loc>`,
+    `    <sf:format>application/rss+xml</sf:format>`,
+    `    <sf:entity>NewsArticle</sf:entity>`,
+    `    <sf:description>Full-content RSS of recent Gallery articles.</sf:description>`,
+    `  </url>`,
+    `  <url>`,
+    `    <loc>${base}/sitemap.xml</loc>`,
+    `    <sf:format>application/xml</sf:format>`,
+    `    <sf:entity>WebPage</sf:entity>`,
+    `    <sf:description>XML sitemap with image: children.</sf:description>`,
+    `  </url>`,
+    `  <url>`,
+    `    <loc>${base}/news-sitemap.xml</loc>`,
+    `    <sf:format>application/xml</sf:format>`,
+    `    <sf:entity>NewsArticle</sf:entity>`,
+    `    <sf:description>Google News sitemap — 48-hour rolling window.</sf:description>`,
+    `  </url>`,
+    `  <url>`,
+    `    <loc>${base}/.well-known/ard.json</loc>`,
+    `    <sf:format>application/json</sf:format>`,
+    `    <sf:entity>Dataset</sf:entity>`,
+    `    <sf:description>Agent Resource Document (ARD v0.91) — entity catalog.</sf:description>`,
+    `  </url>`,
+    '</urlset>',
   ].join("\n");
 }

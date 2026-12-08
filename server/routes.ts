@@ -4131,6 +4131,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         "https://www.instagram.com/gallery_mag/",
         "https://www.facebook.com/gallerymagjsy",
         "https://www.linkedin.com/company/gallery-magazine-jersey/",
+        "https://github.com/factoryjersey",
       ],
     },
     discovery: {
@@ -4189,7 +4190,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/.well-known/agent-skills/index.json", (req, res) => {
     const origin = `${req.protocol}://${req.get("host")}`;
     sendJson(res, {
-      specVersion: "0.1",
+      $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+      specVersion: "0.2",
       name: "Gallery agent skills",
       description: "Named capabilities an AI agent can invoke against gallery.je.",
       skills: [

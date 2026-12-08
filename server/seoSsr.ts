@@ -391,6 +391,7 @@ export function buildOrganizationLd(origin: string): object {
       "https://www.instagram.com/gallery_mag/",
       "https://www.facebook.com/gallerymagjsy",
       "https://www.linkedin.com/company/gallery-magazine-jersey/",
+      "https://github.com/factoryjersey",
     ],
   };
 }
