@@ -1,6 +1,6 @@
 {
   "name": "gallery-magazine",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Official JavaScript SDK + CLI for the Gallery Magazine (gallery.je) public read-only API — Jersey's life and style magazine, since 2004.",
   "keywords": [
     "gallery",
@@ -52,6 +52,7 @@
     "node": ">=18"
   },
   "devDependencies": {
+    "@types/node": "^20.11.0",
     "typescript": "^5.4.0"
   }
 }
