@@ -595,14 +595,21 @@ async function resolveSsrImage(article: ArticleWithDetails, origin: string): Pro
     if (cover) return { url: cover, isReal: true };
   }
 
-  // 5. A representative image from the same category.
+  // 5. A representative image from the same category. Marked
+  //    isReal=false: this image is thematically related but isn't
+  //    "about" this specific article, so we don't want Google
+  //    attaching the same NewsArticle.image URL to 20+ pages in the
+  //    same category as duplicate structured data. It still renders
+  //    in og:image and in the body <figure> so crawlers see a page
+  //    with real content, just not in JSON-LD.
   if (article.categoryId) {
     const catImage = await getCategoryRepresentativeImage(article.categoryId);
-    if (catImage) return { url: catImage, isReal: true };
+    if (catImage) return { url: catImage, isReal: false };
   }
 
   // 6. Brand collage fallback — real editorial image, better than the
-  //    duplicated-logo-everywhere alternative.
+  //    duplicated-logo-everywhere alternative. Same isReal=false logic
+  //    as category tier: fine for meta tags, not for structured data.
   return { url: `${origin}${FALLBACK_HERO_IMAGE}`, isReal: false };
 }
 
