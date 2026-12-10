@@ -44,6 +44,12 @@ const SITE_DOMAIN = "gallery.je";
 const DEFAULT_LOGO = "/gallery-logo.png";
 const DEFAULT_OG_IMAGE = "/gallery-logo.png";
 const DESC_LIMIT = 220;
+// Brand collage used by the About and Media-Pack hero banners. A real
+// editorial image — safe to fall back to for imageless articles where
+// we have no better option. Rendering the plain gallery-logo instead
+// would attach the same pixel-identical logo as "image" to thousands
+// of articles, which Google treats as duplicate/low-quality content.
+const FALLBACK_HERO_IMAGE = "/media/gallery-collage.jpg";
 
 // Main product terms the brand should rank for when paired with the
 // "Gallery" name. Used for both <meta name="keywords"> on the homepage
@@ -508,13 +514,105 @@ async function fetchRelatedForArticle(sourceId: string, categoryId: string | nul
   }
 }
 
+// ---------- fallback-image waterfall for imageless articles ----------
+// 1,400+ older imported articles have no featured image, no body
+// <img>, nothing. Google was soft-404'ing these because the SSR body
+// read as a shell. Waterfall picks the best available contextual
+// image. `isReal` = false means we fell back to the generic brand
+// collage; callers should skip JSON-LD `image` and the inline
+// <figure> in that case to avoid attaching the same pixels as "hero"
+// to thousands of pages (Google treats that as duplicate signal).
+
+interface ResolvedImage { url: string; isReal: boolean }
+
+// Lazy per-process caches — article pages hit /article/:slug per
+// request; these avoid re-querying issues/categories for every call.
+const issueCoverCache = new Map<number, string | null>();
+const categoryCoverCache = new Map<string, string | null>();
+
+async function getIssueCover(issueNumber: number): Promise<string | null> {
+  if (issueCoverCache.has(issueNumber)) return issueCoverCache.get(issueNumber)!;
+  try {
+    const [row] = await db
+      .select({ coverImage: issues.coverImage })
+      .from(issues)
+      .where(eq(issues.number, issueNumber))
+      .limit(1);
+    const cover = row?.coverImage || null;
+    issueCoverCache.set(issueNumber, cover);
+    return cover;
+  } catch {
+    issueCoverCache.set(issueNumber, null);
+    return null;
+  }
+}
+
+async function getCategoryRepresentativeImage(categoryId: string): Promise<string | null> {
+  if (categoryCoverCache.has(categoryId)) return categoryCoverCache.get(categoryId)!;
+  try {
+    const [row] = await db
+      .select({ featuredImage: articles.featuredImage })
+      .from(articles)
+      .where(and(
+        eq(articles.categoryId, categoryId),
+        eq(articles.status, "published"),
+        isNotNull(articles.featuredImage),
+      ))
+      .orderBy(desc(articles.publishedAt))
+      .limit(1);
+    const image = row?.featuredImage || null;
+    categoryCoverCache.set(categoryId, image);
+    return image;
+  } catch {
+    categoryCoverCache.set(categoryId, null);
+    return null;
+  }
+}
+
+async function resolveSsrImage(article: ArticleWithDetails, origin: string): Promise<ResolvedImage> {
+  // 1. Direct featured / variant images on the article row.
+  const direct = article.featuredImage
+    || (article as any).splashImage
+    || (article as any).heroImage
+    || (article as any).squareImage
+    || (article as any).issueImage;
+  if (direct && typeof direct === "string") return { url: direct, isReal: true };
+
+  // 2. First inline <img src> in the article body.
+  const bodyMatch = /<img[^>]+src="([^"]+)"/i.exec(article.content || "");
+  if (bodyMatch && /^https?:\/\//i.test(bodyMatch[1])) {
+    return { url: bodyMatch[1], isReal: true };
+  }
+
+  // 3. First http(s) URL in galleryImages JSON.
+  const gallery = Array.isArray((article as any).galleryImages) ? (article as any).galleryImages : [];
+  const firstGallery = gallery.find((g: any) => g && typeof g.url === "string" && /^https?:\/\//i.test(g.url));
+  if (firstGallery) return { url: firstGallery.url, isReal: true };
+
+  // 4. Cover image of the print issue this article belongs to.
+  if ((article as any).issueNumber) {
+    const cover = await getIssueCover((article as any).issueNumber);
+    if (cover) return { url: cover, isReal: true };
+  }
+
+  // 5. A representative image from the same category.
+  if (article.categoryId) {
+    const catImage = await getCategoryRepresentativeImage(article.categoryId);
+    if (catImage) return { url: catImage, isReal: true };
+  }
+
+  // 6. Brand collage fallback — real editorial image, better than the
+  //    duplicated-logo-everywhere alternative.
+  return { url: `${origin}${FALLBACK_HERO_IMAGE}`, isReal: false };
+}
+
 async function resolveArticle(req: Request, origin: string): Promise<RouteMeta | null> {
   const slug = req.params.slug;
   if (!slug) return null;
   const article = await storage.getArticleBySlug(slug);
   if (!article || article.status !== "published") return null;
   const canonical = `${origin}/article/${slug}`;
-  const image = article.featuredImage || article.splashImage || `${origin}${DEFAULT_LOGO}`;
+  const { url: image, isReal: imageIsReal } = await resolveSsrImage(article, origin);
   const published = article.publishedAt ? new Date(article.publishedAt as any).toISOString() : undefined;
   const updated = article.updatedAt ? new Date(article.updatedAt as any).toISOString() : undefined;
   const authorName = article.author?.name || undefined;
@@ -541,7 +639,12 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
       url: origin,
       logo: { "@type": "ImageObject", url: `${origin}${DEFAULT_LOGO}` },
     },
-    image: article.featuredImage ? [article.featuredImage] : undefined,
+    // Only emit as NewsArticle.image when it's a real content image
+    // we chose for this specific article. The brand-collage fallback
+    // is good enough as an OG/Twitter image (where a default is
+    // normal) but would attach the same pixels to thousands of
+    // articles if emitted here.
+    image: imageIsReal ? [image] : undefined,
     datePublished: published,
     dateModified: updated,
     author: authorName
@@ -620,9 +723,11 @@ async function resolveArticle(req: Request, origin: string): Promise<RouteMeta |
   // Featured image at the top — helps crawlers (and AI retrievers) see
   // the hero image without executing JS, and gives thin-text articles
   // (event photo galleries, image-first posts) a real body in SSR.
-  const featuredFigureHtml = article.featuredImage
-    ? `<figure><img src="${esc(article.featuredImage)}" alt="${esc(article.title)}" loading="eager"></figure>`
-    : "";
+  // Always render a <figure> — even an imageless article gets the
+  // resolved waterfall image (issue cover → category sibling → brand
+  // collage) so Googlebot sees a page with real content, not a shell.
+  // The brand-collage fallback uses eager loading because it's small.
+  const featuredFigureHtml = `<figure><img src="${esc(image)}" alt="${esc(article.title)}" loading="eager"></figure>`;
   // Gallery grid — Gallery's events / photo-coverage articles store
   // their body in galleryImages JSON rather than article.content. The
   // client-side React gallery renders these; SSR emits plain <img>
