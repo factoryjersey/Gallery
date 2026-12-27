@@ -158,10 +158,10 @@ export default function MediaPack() {
               className="mb-6"
               style={{ fontFamily: "Georgia, serif", fontSize: "clamp(32px, 5vw, 52px)", fontWeight: 400, lineHeight: 1.1, letterSpacing: "-0.5px" }}
             >
-              22 years of reflecting Jersey.
+              Want to talk to forward-thinking islanders? Do it with Gallery.
             </h1>
             <p style={{ fontFamily: "Georgia, serif", fontSize: 19, lineHeight: 1.6, color: "rgba(255,255,255,0.88)", fontStyle: "italic" }}>
-              Want to talk to forward-thinking islanders? Do it with Gallery. 22 years of fashion, events, culture, property, food and business, written so that readers choose to pick it up.
+              22 years of fashion, events, culture, property, food and business, written so that readers choose to pick it up.
             </p>
           </div>
           <div className="mt-10 flex flex-col sm:flex-row gap-4">
