@@ -27,25 +27,43 @@ const socialStats = [
 
 const readerProfiles = [
   {
-    key: "urban",
-    image: "/media/reader-urban.jpg",
+    key: "starting-out",
     superhead: "Starting Out",
     title: "Building the first chapter",
     copy: "Building careers, planning weddings, buying first homes. Loyal to local brands and quick to try somewhere new. Gallery has been their reflection since they first picked it up.",
   },
   {
-    key: "rebel",
-    image: "/media/reader-rebel.jpg",
+    key: "settled-in",
     superhead: "Settled In",
     title: "The ones booking the table",
     copy: "Grew up with Gallery. Careers and families in full swing, they're the ones booking the table and the holiday. Financially secure, building their forever homes and collecting the pieces that matter.",
   },
   {
-    key: "silver",
-    image: "/media/reader-silver.jpg",
+    key: "time-to-spare",
     superhead: "Time to Spare",
     title: "Fewer commitments, more to spend",
     copy: "Fewer commitments, more to spend. They read every page in print and act on what they see. Still spotting their grandchildren in Paparazzi, still booking tables at the latest openings, still engaged in the arts.",
+  },
+];
+
+const readershipPhotos = [
+  {
+    key: "abc1",
+    image: "/media/readership-abc1.jpg",
+    superhead: "Forward-thinking",
+    title: "ABC1 readership",
+  },
+  {
+    key: "all-ages",
+    image: "/media/readership-eighteen-to-eighty.jpg",
+    superhead: "Readers from",
+    title: "Eighteen to eighty",
+  },
+  {
+    key: "style-substance",
+    image: "/media/readership-style-substance.jpg",
+    superhead: "People who appreciate",
+    title: "Style & substance",
   },
 ];
 
@@ -343,7 +361,7 @@ export default function MediaPack() {
           </div>
 
           {/* Reader profile cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-0 border border-white/10 mb-12">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-0 border border-white/10 mb-10">
             {readerProfiles.map(p => (
               <div key={p.key} className="border-b md:border-b-0 md:border-r border-white/10 last:border-0 flex flex-col">
                 <div className="px-8 pt-8 pb-4">
@@ -353,27 +371,47 @@ export default function MediaPack() {
                     {p.superhead}
                   </p>
                 </div>
-                <div className="bg-white mx-8 mb-0">
-                  <img
-                    src={p.image}
-                    alt={p.title}
-                    className="w-full object-contain"
-                    style={{ maxHeight: 340 }}
-                    data-testid={`img-reader-${p.key}`}
-                  />
-                </div>
-                <div className="px-8 py-6 flex flex-col flex-1">
+                <div className="px-8 pb-8 flex flex-col flex-1">
                   <h3
                     className="mb-3"
-                    style={{ fontFamily: "Georgia, serif", fontSize: 20, fontWeight: 400, color: "white", fontStyle: "italic" }}
+                    style={{ fontFamily: "Georgia, serif", fontSize: 22, fontWeight: 400, color: "white", fontStyle: "italic" }}
                   >
                     {p.title}
                   </h3>
-                  <p style={{ fontFamily: "Georgia, serif", fontSize: 14, lineHeight: 1.75, color: "hsl(0 0% 75%)" }}>
+                  <p style={{ fontFamily: "Georgia, serif", fontSize: 15, lineHeight: 1.75, color: "hsl(0 0% 75%)" }}>
                     {p.copy}
                   </p>
                 </div>
               </div>
+            ))}
+          </div>
+
+          {/* Readership photos */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+            {readershipPhotos.map(p => (
+              <figure key={p.key} className="flex flex-col">
+                <div className="aspect-[4/3] overflow-hidden bg-white/5">
+                  <img
+                    src={p.image}
+                    alt={`${p.superhead} ${p.title}`}
+                    className="w-full h-full object-cover"
+                    data-testid={`img-readership-${p.key}`}
+                  />
+                </div>
+                <figcaption className="pt-4">
+                  <p
+                    style={{ fontFamily: "Arial, sans-serif", fontSize: 10, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "hsl(182 55% 56%)" }}
+                  >
+                    {p.superhead}
+                  </p>
+                  <p
+                    className="mt-1"
+                    style={{ fontFamily: "Arial, sans-serif", fontSize: 14, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "white" }}
+                  >
+                    {p.title}
+                  </p>
+                </figcaption>
+              </figure>
             ))}
           </div>
 
