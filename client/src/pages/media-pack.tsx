@@ -90,18 +90,25 @@ const distributionPillars = [
 ];
 
 const sections = [
-  { title: "Events", copy: "Corporate, charity and nightlife events across the island — our see-and-be-seen pages shot and written by our own team." },
-  { title: "Fashion & Beauty", copy: "Jersey's best quality fashion shoots, featuring local photographers, models, stylists and the retailers dressing the island." },
-  { title: "Interiors & Property", copy: "Stunning local homes and the designers, architects and makers behind Jersey's most beautiful spaces." },
-  { title: "Culture & The Arts", copy: "Arts, music, theatre, film and the cultural heartbeat of the island — Gallery champions local creative talent all year round." },
-  { title: "Local Personalities", copy: "Profiles, interviews and features about the people of Jersey — from entrepreneurs and creatives to the community figures making a difference." },
-  { title: "Charity", copy: "The causes, campaigns and volunteers that shape the island — giving Jersey's charitable sector the coverage it deserves." },
-  { title: "Technology & Motoring", copy: "What to drive, what to buy and what's coming next — reviews, test drives and the gadgets shaping Jersey life." },
-  { title: "Business / Agenda", copy: "Thought leadership, business profiles and sector news for Jersey's professional community — delivered with Gallery's signature editorial voice." },
-  { title: "Relative Values", copy: "The people behind the brands — family businesses, generational stories and the partnerships that keep Jersey's economy ticking." },
-  { title: "Food & Drink", copy: "Restaurant openings, chef profiles and recipes — the best places to eat and drink in Jersey, from fine dining to the latest hole-in-the-wall." },
-  { title: "Sports", copy: "The clubs, teams and individuals keeping Jersey active — from grassroots to representative sport." },
-  { title: "Paparazzi", copy: "Jersey's nightlife, captured. The parties, the people and the moments that make the island after dark." },
+  { title: "Events", image: "/media/content-events.jpg", copy: "Corporate, charity and nightlife events across the island — our see-and-be-seen pages shot and written by our own team." },
+  { title: "Fashion & Beauty", image: "/media/content-fashion.jpg", copy: "Jersey's best quality fashion shoots, featuring local photographers, models, stylists and the retailers dressing the island." },
+  { title: "Interiors & Property", image: "/media/content-interiors.jpg", copy: "Stunning local homes and the designers, architects and makers behind Jersey's most beautiful spaces." },
+  { title: "Culture & The Arts", image: "/media/content-culture.jpg", copy: "Arts, music, theatre, film and the cultural heartbeat of the island — Gallery champions local creative talent all year round." },
+  { title: "Local Personalities", image: "/media/content-personalities.jpg", copy: "Profiles, interviews and features about the people of Jersey — from entrepreneurs and creatives to the community figures making a difference." },
+  { title: "Charity", image: "/media/content-charity.jpg", copy: "The causes, campaigns and volunteers that shape the island — giving Jersey's charitable sector the coverage it deserves." },
+  { title: "Technology & Motoring", image: "/media/content-tech-motoring.jpg", copy: "What to drive, what to buy and what's coming next — reviews, test drives and the gadgets shaping Jersey life." },
+  { title: "Business / Agenda", image: "/media/content-business.jpg", copy: "Thought leadership, business profiles and sector news for Jersey's professional community — delivered with Gallery's signature editorial voice." },
+  { title: "Relative Values", image: "/media/content-relative-values.jpg", copy: "The people behind the brands — family businesses, generational stories and the partnerships that keep Jersey's economy ticking." },
+  { title: "Food & Drink", image: "/media/content-food-drink.jpg", copy: "Restaurant openings, chef profiles and recipes — the best places to eat and drink in Jersey, from fine dining to the latest hole-in-the-wall." },
+  { title: "Sports", image: "/media/content-sports.jpg", copy: "The clubs, teams and individuals keeping Jersey active — from grassroots to representative sport." },
+  { title: "Paparazzi", image: "/media/content-paparazzi.jpg", copy: "Jersey's nightlife, captured. The parties, the people and the moments that make the island after dark." },
+];
+
+const distributionPhotos = [
+  "/media/distribution-stand-a.jpg",
+  "/media/distribution-stand-b.jpg",
+  "/media/distribution-cafe.jpg",
+  "/media/distribution-hotel.jpg",
 ];
 
 const rateCard = [
@@ -226,6 +233,20 @@ export default function MediaPack() {
             </div>
             <p style={{ fontFamily: "Georgia, serif", fontSize: 18, lineHeight: 1.6, color: "rgba(255,255,255,0.9)" }}>
               per reader for a full page on an annual prepaid booking (£943 ÷ 21,000 readers). A single full page works out at 6.9p per reader.
+            </p>
+          </div>
+
+          {/* Recent covers */}
+          <div className="mt-10">
+            <img
+              src="/media/covers-2026-strip.jpg"
+              alt="Gallery magazine covers, issues 206 to 211"
+              className="w-full h-auto"
+              loading="lazy"
+              data-testid="img-covers-2026"
+            />
+            <p className="mt-3" style={{ fontFamily: "Arial, sans-serif", fontSize: 12, color: "hsl(0 0% 45%)" }}>
+              Gallery in 2026: issues #206 to #211.
             </p>
           </div>
         </div>
@@ -495,6 +516,21 @@ export default function MediaPack() {
             ))}
           </div>
 
+          {/* Distribution in situ */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-10">
+            {distributionPhotos.map((src, i) => (
+              <div key={src} className="aspect-[4/5] overflow-hidden bg-background">
+                <img
+                  src={src}
+                  alt={`Gallery magazine on display — photo ${i + 1} of 4`}
+                  className="w-full h-full object-cover"
+                  loading="lazy"
+                  data-testid={`img-distribution-${i}`}
+                />
+              </div>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {distributionPillars.map(p => (
               <div key={p.title}>
@@ -530,16 +566,27 @@ export default function MediaPack() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-0 border-t border-l border-border">
             {sections.map(s => (
-              <div key={s.title} className="border-b border-r border-border p-6 bg-white">
-                <h3
-                  className="mb-3"
-                  style={{ fontFamily: "Arial, sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "hsl(0 0% 4%)" }}
-                >
-                  {s.title}
-                </h3>
-                <p style={{ fontFamily: "Georgia, serif", fontSize: 14, lineHeight: 1.7, color: "hsl(0 0% 40%)" }}>
-                  {s.copy}
-                </p>
+              <div key={s.title} className="border-b border-r border-border bg-white flex flex-col">
+                <div className="aspect-[4/3] overflow-hidden bg-background">
+                  <img
+                    src={s.image}
+                    alt={`${s.title} — Gallery magazine spread`}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                    data-testid={`img-content-${s.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                  />
+                </div>
+                <div className="p-6 flex-1 flex flex-col">
+                  <h3
+                    className="mb-3"
+                    style={{ fontFamily: "Arial, sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "hsl(0 0% 4%)" }}
+                  >
+                    {s.title}
+                  </h3>
+                  <p style={{ fontFamily: "Georgia, serif", fontSize: 14, lineHeight: 1.7, color: "hsl(0 0% 40%)" }}>
+                    {s.copy}
+                  </p>
+                </div>
               </div>
             ))}
           </div>
